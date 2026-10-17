@@ -14,7 +14,7 @@ python3 -m http.server -d public 8000
 
 ## 데이터 갱신
 
-매일 한국 시간 16:37경 GitHub Actions(`.github/workflows/update-data.yml`)가 자동으로 갱신하고, 푸시되면 Cloudflare Pages가 배포한다.
+매일 미국 서부 새벽 2시 7분경(한국 시간 18:07) GitHub Actions(`.github/workflows/update-data.yml`)가 자동으로 갱신하고, 푸시되면 Cloudflare Pages가 배포한다.
 
 - 지금 바로 갱신: 저장소 Actions 탭 > 데이터 갱신 > Run workflow
 - 내 컴퓨터에서: 

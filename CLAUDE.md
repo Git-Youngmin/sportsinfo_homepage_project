@@ -6,7 +6,7 @@
 ## 확정된 결정
 - 구축 방식: 순수 HTML + CSS + JS(ES 모듈) + JSON. 빌드 단계 없음 (`docs/DECISIONS.md` 참고)
 - 호스팅: Cloudflare Pages. 배포 폴더는 `public/`, 빌드 명령 없음. 테스트 주소 `https://sportsinfo-homepage-project.pages.dev`
-- 데이터 갱신: **GitHub Actions가 매일 한국 시간 16:37(UTC 07:37)에 자동 실행**한다 (`.github/workflows/update-data.yml`). 수집 성공 시에만 `public/data`를 커밋·푸시하고, Cloudflare Pages가 자동 배포한다. 실패하면 기존 데이터를 그대로 두고 Actions가 실패로 표시한다. 수동 실행은 저장소 Actions 탭의 "데이터 갱신" > Run workflow. 실시간 기능은 초기 범위 밖
+- 데이터 갱신: **GitHub Actions가 매일 UTC 09:07(미국 서부 새벽 2:07, 동부 새벽 5:07, 한국 18:07)에 자동 실행**한다. 미국 경기가 모두 끝난 뒤의 시각이다 (`.github/workflows/update-data.yml`). 수집 성공 시에만 `public/data`를 커밋·푸시하고, Cloudflare Pages가 자동 배포한다. 실패하면 기존 데이터를 그대로 두고 Actions가 실패로 표시한다. 수동 실행은 저장소 Actions 탭의 "데이터 갱신" > Run workflow. 실시간 기능은 초기 범위 밖
 - 이름: StatsLab. 도메인은 미정 (`.io` 또는 `.net` 후보)
 - 운영: **무료·비수익**으로 시작한다. 데이터는 MLB Stats API와 Baseball Savant를 쓴다. 이 데이터는 MLB Advanced Media 소유이며 고지문상 개인·비상업 이용만 허용되므로, 수익화 전에는 허가를 받거나 라이선스 API로 교체해야 한다 (`docs/DATA_SOURCES.md`)
 - 이미지: 공식 팀 로고와 선수 사진을 MLB 이미지 서버(mlbstatic.com)에서 **직접 불러와** 쓴다. 저장소에 복사하지 않는다. `common.js`의 `OFFICIAL_IMAGES = false`로 바꾸면 자체 배지·머리글자로 돌아간다 (`docs/IMAGES.md`)

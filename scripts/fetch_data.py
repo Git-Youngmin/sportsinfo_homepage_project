@@ -14,7 +14,7 @@
     python3 scripts/fetch_data.py            # 시즌 자동 선택(개막 전이면 지난 시즌)
     python3 scripts/fetch_data.py --season 2025
 
-자동 실행: .github/workflows/update-data.yml (매일 한국 시간 16:37)
+자동 실행: .github/workflows/update-data.yml (매일 UTC 09:07 = 미국 서부 새벽 2:07 = 한국 18:07)
 """
 
 import argparse

@@ -208,8 +208,8 @@ export const PITCH_COLORS = {
 };
 
 // ---------------------------------------------------------------- 갱신 시각
-// 데이터는 매일 1회(한국 시간 16:37경) GitHub Actions가 갱신한다. (.github/workflows/update-data.yml)
-const REFRESH_UTC = { hour: 7, minute: 37 };
+// 데이터는 매일 1회(UTC 09:07 = 한국 18:07, 미국 서부 새벽 2:07) GitHub Actions가 갱신한다. (.github/workflows/update-data.yml)
+const REFRESH_UTC = { hour: 9, minute: 7 };
 const STALE_HOURS = 36;
 
 const kstFormat = new Intl.DateTimeFormat("ko-KR", {
