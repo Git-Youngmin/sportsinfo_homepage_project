@@ -521,12 +521,52 @@ table.standings td, table.standings th { padding: 7px 6px; }
 }
 .pct-none { position: absolute; top: -4px; font-size: 0.78rem; }
 .pct-value { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pct-value b { display: block; font-weight: 600; }
+.pct-value small { display: block; color: var(--muted); font-size: 0.75rem; font-weight: 500; }
 
 .usage { margin: 6px 0 16px; }
 .usage-bar { display: flex; height: 22px; border-radius: 6px; overflow: hidden; background: var(--surface-2); }
 .usage-bar span { height: 100%; }
 .usage-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0 0; padding: 0; font-size: 0.85rem; }
 .usage-legend .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+
+/* ---------- 선수 하이라이트 배지 */
+.highlights { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); margin-bottom: 8px; }
+.hl {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  box-shadow: var(--shadow);
+}
+.hl strong { display: block; font-size: 1rem; }
+.hl strong .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+.hl-sub { display: block; font-size: 0.8rem; color: var(--muted); }
+.hl-medal {
+  flex: none;
+  width: 3.4em;
+  height: 3.4em;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-weight: 800;
+  font-size: 0.85rem;
+  line-height: 1.1;
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.15);
+}
+.hl.gold { border-left-color: #d4a017; }
+.hl.gold .hl-medal { background: linear-gradient(145deg, #ffe58a, #d9a400); color: #2b1d05; }
+.hl.silver { border-left-color: #9aa5b1; }
+.hl.silver .hl-medal { background: linear-gradient(145deg, #f2f4f6, #a7b1bc); color: #1f2933; }
+.hl.bronze { border-left-color: #b8733a; }
+.hl.bronze .hl-medal { background: linear-gradient(145deg, #f3c9a0, #b8733a); color: #2e1606; }
+.hl.top .hl-medal { background: var(--accent-soft); color: var(--accent); font-size: 0.72rem; }
 
 /* ---------- 용어 */
 .glossary { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }

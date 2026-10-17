@@ -445,6 +445,76 @@ async function teamPage() {
 
 // ---------------------------------------------------------------- 선수 상세
 
+// 집계 대상 안에서의 순위. 같은 값은 같은 순위로 본다.
+function rankIn(rows, key, lowerIsBetter, value) {
+  const values = rows.map((r) => r[key]).filter(isNum);
+  if (!isNum(value) || !values.length) return null;
+  const better = values.filter((v) => (lowerIsBetter ? v < value : v > value)).length;
+  return { rank: better + 1, total: values.length };
+}
+
+const MEDALS = ["gold", "silver", "bronze"];
+const HIGHLIGHT_LIMIT = 6;
+
+// 기록별 순위에서 3위 안이거나 상위 3% 안인 것을 고른다.
+function statHighlights(row, data, population) {
+  const items = [];
+  for (const col of data.columns) {
+    if (!col.heat) continue;
+    const low = col.heat === "low";
+    // 적을수록 좋은 누적 기록(삼진 수, 피홈런 수 등)은 자랑거리가 아니라서 뺀다.
+    if (low && col.type === "number" && col.digits === undefined) continue;
+    const r = rankIn(data.rows, col.key, low, row[col.key]);
+    if (r) items.push({ label: col.label, detail: formatValue(col, row[col.key]), sub: `${population} ${r.total}명 중`, ...r });
+  }
+  return items;
+}
+
+function pitchHighlights(pitches, arsenal) {
+  const items = [];
+  for (const pitch of pitches) {
+    const same = arsenal.rows.filter((row) => row.pitch_code === pitch.pitch_code);
+    const enough = same.filter((row) => row.pitches >= 200);
+    const add = (rows, key, label, note) => {
+      if (!rows.includes(pitch)) return;
+      const col = columnOf(arsenal, key);
+      const r = rankIn(rows, key, false, pitch[key]);
+      if (r) items.push({ label: `${pitch.pitch} ${label}`, detail: `${col.label} ${formatValue(col, pitch[key])}`, sub: `MLB ${pitch.pitch} ${r.total}개 중${note}`, color: PITCH_COLORS[pitch.pitch_code], ...r });
+    };
+    add(same, "rv", "구종가치", "");
+    add(enough, "rv100", "100구당 구종가치", " (200구 이상)");
+    add(enough, "whiff", "헛스윙률", " (200구 이상)");
+  }
+  return items;
+}
+
+function highlightSection(items) {
+  const picked = items
+    .filter((item) => item.rank <= 3 || item.rank / item.total <= 0.03)
+    .sort((a, b) => a.rank - b.rank || a.rank / a.total - b.rank / b.total)
+    .slice(0, HIGHLIGHT_LIMIT);
+  if (!picked.length) return null;
+  return el(
+    "section",
+    { class: "highlights", "aria-label": "하이라이트" },
+    picked.map((item) => {
+      const top = item.rank <= 3;
+      const badge = top ? `${item.rank}위` : `상위 ${Math.max(1, Math.round((item.rank / item.total) * 100))}%`;
+      return el(
+        "div",
+        { class: `hl ${top ? MEDALS[item.rank - 1] : "top"}` },
+        el("span", { class: "hl-medal" }, badge),
+        el(
+          "div",
+          {},
+          el("strong", {}, item.color ? el("span", { class: "dot", style: { background: item.color } }) : null, `${item.label} ${top ? `${item.rank}위` : badge}`),
+          el("span", { class: "hl-sub" }, `${item.detail} · ${item.sub}`)
+        )
+      );
+    })
+  );
+}
+
 function percentilePanel(title, row, data, keys, population) {
   return el(
     "section",
@@ -457,6 +527,7 @@ function percentilePanel(title, row, data, keys, population) {
       keys.map((key) => {
         const col = columnOf(data, key);
         const p = makePercentile(data.rows.map((r) => r[key]), col.heat === "low")(row[key]);
+        const r = rankIn(data.rows, key, col.heat === "low", row[key]);
         return el(
           "li",
           { class: "pct-row" },
@@ -468,7 +539,12 @@ function percentilePanel(title, row, data, keys, population) {
               ? el("span", { class: "muted pct-none" }, "기록 없음")
               : el("span", { class: "pct-fill", style: { width: `${Math.max(p, 3)}%`, background: scaleColor(p) } }, el("span", { class: "pct-dot", style: { background: scaleColor(p) } }, p))
           ),
-          el("span", { class: "pct-value" }, formatValue(col, row[key]))
+          el(
+            "span",
+            { class: "pct-value" },
+            el("b", {}, formatValue(col, row[key])),
+            r ? el("small", { title: `${r.total}명 중 ${r.rank}위` }, `${r.rank}위`) : null
+          )
         );
       })
     )
@@ -557,6 +633,13 @@ async function playerPage() {
     ),
   ];
 
+  const highlights = highlightSection([
+    ...(hitter ? statHighlights(hitter, hitters, `MLB ${meta.min_pa}타석 이상 타자`) : []),
+    ...(pitcher ? statHighlights(pitcher, pitchers, `MLB ${meta.min_ip}이닝 이상 투수`) : []),
+    ...(pitcher ? pitchHighlights(arsenal.rows.filter((row) => row.id === id), arsenal) : []),
+  ]);
+  if (highlights) sections.push(el("h2", {}, "하이라이트"), highlights);
+
   if (hitter) {
     sections.push(
       el("h2", {}, "타격 ", el("span", { class: hitter.qualified ? "chip ok" : "chip" }, hitter.qualified ? "규정 타석 충족" : "규정 타석 미달")),
@@ -577,7 +660,7 @@ async function playerPage() {
         hitter,
         hitters,
         ["xwoba", "xba", "xslg", "ev", "max_ev", "barrel", "hard_hit", "sweet", "k_pct", "bb_pct", "sprint"],
-        `${hitters.season} 시즌 ${meta.min_pa}타석 이상 타자 ${hitters.rows.length}명 중 백분위입니다. 100에 가까울수록 상위입니다. (Baseball Savant 공식 백분위와는 대상이 달라 차이가 있을 수 있습니다.)`
+        `${hitters.season} 시즌 ${meta.min_pa}타석 이상 타자 ${hitters.rows.length}명 중 백분위입니다. 100에 가까울수록 상위이고, 오른쪽 숫자 아래는 순위입니다. (Baseball Savant 공식 백분위와는 대상이 달라 차이가 있을 수 있습니다.)`
       )
     );
   }
@@ -603,7 +686,7 @@ async function playerPage() {
         pitcher,
         pitchers,
         ["xera", "xwoba", "fb_velo", "k_pct", "bb_pct", "k_bb", "barrel", "hard_hit", "ev"],
-        `${pitchers.season} 시즌 ${meta.min_ip}이닝 이상 투수 ${pitchers.rows.length}명 중 백분위입니다. 100에 가까울수록 상위입니다.`
+        `${pitchers.season} 시즌 ${meta.min_ip}이닝 이상 투수 ${pitchers.rows.length}명 중 백분위입니다. 100에 가까울수록 상위이고, 오른쪽 숫자 아래는 순위입니다.`
       )
     );
     if (pitches.length) {
