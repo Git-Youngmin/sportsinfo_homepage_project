@@ -217,8 +217,11 @@ def league_of(split: dict) -> str:
 # ---------------------------------------------------------------- 열 정의
 
 
-def col(key, label, kind="number", digits=None, desc=None, heat=None, sticky=False):
+def col(key, label, kind="number", digits=None, desc=None, heat=None, sticky=False, en=None):
+    """label은 한국어 표기, en은 영문 약어(툴팁·열 선택·백분위에서 함께 보여 준다)."""
     spec = {"key": key, "label": label, "type": kind}
+    if en:
+        spec["en"] = en
     if digits is not None:
         spec["digits"] = digits
     if desc:
@@ -381,12 +384,12 @@ def team_stats_table(season: int, teams: list[dict]) -> dict:
             col("hr", "홈런", heat="high"),
             col("sb", "도루", heat="high"),
             col("ra", "실점", heat="low"),
-            col("era", "ERA", digits=2, heat="low", desc="평균자책점: 9이닝당 자책점"),
-            col("whip", "WHIP", digits=2, heat="low", desc="이닝당 출루 허용(볼넷 + 안타)"),
+            col("era", "평균자책점", digits=2, heat="low", desc="평균자책점: 9이닝당 자책점", en="ERA"),
+            col("whip", "이닝당 출루허용", digits=2, heat="low", desc="이닝당 출루 허용(볼넷 + 안타)", en="WHIP"),
             col("so", "탈삼진", heat="high"),
             col("bb_allowed", "볼넷 허용", heat="low"),
             col("hr_allowed", "피홈런", heat="low"),
-            col("k9", "K/9", digits=2, heat="high", desc="9이닝당 탈삼진"),
+            col("k9", "9이닝당 탈삼진", digits=2, heat="high", desc="9이닝당 탈삼진", en="K/9"),
         ],
         "rows": [{key: team[key] for key in ["league", "g", "rs", "ra", "avg", "obp", "slg", "ops", "hr", "sb", "era", "whip", "so", "bb_allowed", "hr_allowed", "k9"]} | {"team_id": team["id"]} for team in teams],
     }
@@ -474,28 +477,28 @@ def build_hitters(season: int, team_games: dict[int, int]) -> dict:
         col("hr", "홈런", heat="high"),
         col("rbi", "타점", heat="high"),
         col("sb", "도루", heat="high"),
-        col("cs", "도루 실패"),
+        col("cs", "도루 실패", en="CS"),
         col("bb", "볼넷", heat="high"),
         col("so", "삼진", heat="low"),
-        col("avg", "타율", "rate", heat="high"),
-        col("obp", "출루율", "rate", heat="high"),
-        col("slg", "장타율", "rate", heat="high"),
+        col("avg", "타율", "rate", heat="high", en="AVG"),
+        col("obp", "출루율", "rate", heat="high", en="OBP"),
+        col("slg", "장타율", "rate", heat="high", en="SLG"),
         col("ops", "OPS", "rate", heat="high", desc="출루율 + 장타율"),
-        col("iso", "ISO", "rate", heat="high", desc="순수 장타율: 장타율 - 타율"),
-        col("babip", "BABIP", "rate", desc="인플레이 타구의 타율"),
-        col("bb_pct", "볼넷%", digits=1, heat="high", desc="타석 대비 볼넷 비율"),
-        col("k_pct", "삼진%", digits=1, heat="low", desc="타석 대비 삼진 비율"),
-        col("woba", "wOBA", "rate", heat="high", desc="가중 출루율: 출루 방식마다 가치를 다르게 매긴 출루율"),
-        col("xwoba", "xwOBA", "rate", heat="high", desc="기대 wOBA: 타구 속도·각도로 계산한 wOBA"),
-        col("xba", "xBA", "rate", heat="high", desc="기대 타율: 타구 속도·각도로 계산한 타율"),
-        col("xslg", "xSLG", "rate", heat="high", desc="기대 장타율"),
-        col("ev", "평균 타구속도(km/h)", digits=1, heat="high"),
-        col("max_ev", "최고 타구속도(km/h)", digits=1, heat="high"),
-        col("la", "평균 발사각(°)", digits=1),
-        col("sweet", "스윗스팟%", digits=1, heat="high", desc="발사각 8~32도 타구 비율"),
-        col("hard_hit", "하드히트%", digits=1, heat="high", desc="타구속도 95mph(약 153km/h) 이상 타구 비율"),
-        col("barrel", "배럴%", digits=1, heat="high", desc="장타가 나오기 가장 좋은 속도·각도 조합의 타구 비율"),
-        col("sprint", "스프린트(m/s)", digits=2, heat="high", desc="전력 질주 시 최고 1초 구간 평균 속도"),
+        col("iso", "순수장타율", "rate", heat="high", desc="순수 장타율: 장타율 - 타율", en="ISO"),
+        col("babip", "인플레이 타구 타율", "rate", desc="인플레이 타구의 타율", en="BABIP"),
+        col("bb_pct", "볼넷율", digits=1, heat="high", desc="타석 대비 볼넷 비율", en="BB%"),
+        col("k_pct", "삼진율", digits=1, heat="low", desc="타석 대비 삼진 비율", en="K%"),
+        col("woba", "가중출루율", "rate", heat="high", desc="가중 출루율: 출루 방식마다 가치를 다르게 매긴 출루율", en="wOBA"),
+        col("xwoba", "기대 가중출루율", "rate", heat="high", desc="타구 속도·각도로 계산한 가중출루율. 운을 걷어 낸 실력에 가깝다", en="xwOBA"),
+        col("xba", "기대 타율", "rate", heat="high", desc="기대 타율: 타구 속도·각도로 계산한 타율", en="xBA"),
+        col("xslg", "기대 장타율", "rate", heat="high", desc="기대 장타율", en="xSLG"),
+        col("ev", "평균 타구속도(km/h)", digits=1, heat="high", en="EV"),
+        col("max_ev", "최고 타구속도(km/h)", digits=1, heat="high", en="Max EV"),
+        col("la", "평균 발사각(°)", digits=1, en="LA"),
+        col("sweet", "스윗스팟 비율(%)", digits=1, heat="high", desc="발사각 8~32도 타구 비율", en="Sweet Spot%"),
+        col("hard_hit", "하드히트 비율(%)", digits=1, heat="high", desc="타구속도 95mph(약 153km/h) 이상 타구 비율", en="Hard Hit%"),
+        col("barrel", "배럴 타구 비율(%)", digits=1, heat="high", desc="타구 속도와 발사각이 이상적으로 맞아떨어진 타구의 비율. 이런 조합은 타율 .500 이상, 장타율 1.500 이상이 나온다(MLB 정의)", en="Barrel%"),
+        col("sprint", "스프린트 속도(m/s)", digits=2, heat="high", desc="전력 질주 시 최고 1초 구간 평균 속도", en="Sprint Speed"),
     ]
     return {
         "title": "타자 기록",
@@ -595,23 +598,23 @@ def build_pitchers(season: int, team_games: dict[int, int], speeds: dict[int, di
         col("sv", "세이브"),
         col("hld", "홀드"),
         col("ip", "이닝", "ip"),
-        col("era", "ERA", digits=2, heat="low", desc="평균자책점: 9이닝당 자책점"),
-        col("whip", "WHIP", digits=2, heat="low", desc="이닝당 출루 허용(볼넷 + 안타)"),
+        col("era", "평균자책점", digits=2, heat="low", desc="평균자책점: 9이닝당 자책점", en="ERA"),
+        col("whip", "이닝당 출루허용", digits=2, heat="low", desc="이닝당 출루 허용(볼넷 + 안타)", en="WHIP"),
         col("so", "탈삼진", heat="high"),
         col("bb", "볼넷", heat="low"),
         col("hr", "피홈런", heat="low"),
-        col("k9", "K/9", digits=2, heat="high", desc="9이닝당 탈삼진"),
-        col("bb9", "BB/9", digits=2, heat="low", desc="9이닝당 볼넷"),
-        col("hr9", "HR/9", digits=2, heat="low", desc="9이닝당 피홈런"),
+        col("k9", "9이닝당 탈삼진", digits=2, heat="high", desc="9이닝당 탈삼진", en="K/9"),
+        col("bb9", "9이닝당 볼넷", digits=2, heat="low", desc="9이닝당 볼넷", en="BB/9"),
+        col("hr9", "9이닝당 피홈런", digits=2, heat="low", desc="9이닝당 피홈런", en="HR/9"),
         col("avg", "피안타율", "rate", heat="low"),
-        col("k_pct", "삼진%", digits=1, heat="high", desc="상대 타자 대비 삼진 비율"),
-        col("bb_pct", "볼넷%", digits=1, heat="low", desc="상대 타자 대비 볼넷 비율"),
-        col("k_bb", "K-BB%", digits=1, heat="high", desc="삼진% - 볼넷%"),
-        col("xera", "xERA", digits=2, heat="low", desc="기대 평균자책점: 허용한 타구 품질과 삼진·볼넷으로 계산"),
-        col("xwoba", "피xwOBA", "rate", heat="low", desc="허용한 기대 wOBA"),
-        col("ev", "피타구속도(km/h)", digits=1, heat="low"),
-        col("hard_hit", "피하드히트%", digits=1, heat="low"),
-        col("barrel", "피배럴%", digits=1, heat="low"),
+        col("k_pct", "삼진율", digits=1, heat="high", desc="상대 타자 대비 삼진 비율", en="K%"),
+        col("bb_pct", "볼넷율", digits=1, heat="low", desc="상대 타자 대비 볼넷 비율", en="BB%"),
+        col("k_bb", "삼진율-볼넷율", digits=1, heat="high", desc="삼진% - 볼넷%", en="K-BB%"),
+        col("xera", "기대 평균자책점", digits=2, heat="low", desc="기대 평균자책점: 허용한 타구 품질과 삼진·볼넷으로 계산", en="xERA"),
+        col("xwoba", "허용 기대 가중출루율", "rate", heat="low", desc="허용한 기대 wOBA", en="xwOBA against"),
+        col("ev", "허용 타구속도(km/h)", digits=1, heat="low", en="EV against"),
+        col("hard_hit", "허용 하드히트 비율(%)", digits=1, heat="low", en="Hard Hit% against"),
+        col("barrel", "허용 배럴 타구 비율(%)", digits=1, heat="low", en="Barrel% against"),
         col("fb_velo", "직구 구속(km/h)", digits=1, heat="high", desc="포심 평균 구속. 포심이 없으면 싱커"),
     ]
     return {
@@ -690,14 +693,14 @@ def build_arsenal(season: int, pitchers: dict, speeds: dict[int, dict]) -> dict:
         col("usage", "구사율(%)", digits=1),
         col("velo", "평균 구속(km/h)", digits=1),
         col("whiff", "헛스윙률(%)", digits=1, heat="high", desc="스윙 중 헛스윙 비율"),
-        col("put_away", "결정구%", digits=1, heat="high", desc="2스트라이크에서 던진 공 중 삼진으로 끝난 비율"),
-        col("k_pct", "삼진%", digits=1, heat="high", desc="이 구종으로 끝난 타석 중 삼진 비율"),
+        col("put_away", "결정구 삼진 비율(%)", digits=1, heat="high", desc="2스트라이크에서 던진 공 중 삼진으로 끝난 비율", en="Put Away%"),
+        col("k_pct", "삼진율(%)", digits=1, heat="high", desc="이 구종으로 끝난 타석 중 삼진 비율", en="K%"),
         col("ba", "피안타율", "rate", heat="low"),
-        col("woba", "피wOBA", "rate", heat="low"),
-        col("xwoba", "피xwOBA", "rate", heat="low"),
-        col("hard_hit", "피하드히트%", digits=1, heat="low"),
-        col("rv", "런 밸류", digits=0, heat="high", desc="이 구종이 막아낸 실점 기대치 합계. 클수록 투수에게 유리"),
-        col("rv100", "100구당 런 밸류", digits=1, heat="high", desc="런 밸류를 100구 기준으로 환산"),
+        col("woba", "허용 가중출루율", "rate", heat="low", en="wOBA against"),
+        col("xwoba", "허용 기대 가중출루율", "rate", heat="low", en="xwOBA against"),
+        col("hard_hit", "허용 하드히트 비율(%)", digits=1, heat="low", en="Hard Hit% against"),
+        col("rv", "구종가치", digits=0, heat="high", desc="이 구종이 상대 득점 기대치를 얼마나 낮췄는지 합한 값(런 밸류). 클수록 투수에게 유리하다", en="Run Value"),
+        col("rv100", "100구당 구종가치", digits=1, heat="high", desc="구종가치를 100구 기준으로 환산한 값", en="RV/100"),
     ]
     return {
         "title": "구종 기록",
@@ -705,7 +708,7 @@ def build_arsenal(season: int, pitchers: dict, speeds: dict[int, dict]) -> dict:
         "unit": "개",
         "note": (
             f"{season} 정규시즌 {MIN_IP}이닝 이상 투수의 구종 중 {MIN_ARSENAL_PITCHES}구 이상 던진 구종. "
-            "런 밸류가 클수록 투수에게 유리합니다. 색은 집계 대상 안에서의 백분위입니다. 출처: Baseball Savant."
+            "구종가치가 클수록 투수에게 유리합니다. 색은 집계 대상 안에서의 백분위입니다. 출처: Baseball Savant."
         ),
         "defaultSort": {"key": "rv100", "dir": -1},
         "filters": [

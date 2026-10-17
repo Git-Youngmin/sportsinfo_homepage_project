@@ -510,8 +510,11 @@ table.standings td:first-child { white-space: nowrap; }
 .ext-links { display: flex; flex-wrap: wrap; gap: 14px; margin: 8px 0 0; font-size: 0.85rem; }
 
 .pct-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 10px; }
-.pct-row { display: grid; grid-template-columns: minmax(110px, 9em) minmax(0, 1fr) 5.5em; align-items: center; gap: 12px; font-size: 0.88rem; }
+.pct-row { display: grid; grid-template-columns: minmax(120px, 11em) minmax(0, 1fr) 5.5em; align-items: center; gap: 12px; font-size: 0.88rem; }
 .pct-label { color: var(--muted); }
+.pct-label small.en { display: block; font-size: 0.72rem; opacity: 0.8; }
+small.en { font-weight: 400; color: var(--muted); font-size: 0.72em; }
+.card-head h3 small.en { font-size: 0.74rem; }
 .pct-label[title] { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
 .pct-track { position: relative; height: 10px; background: var(--surface-2); border-radius: 5px; }
 .pct-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; }
@@ -624,7 +627,7 @@ footer.site .stamp b { color: var(--gold); }
   .team-head { flex-direction: column; align-items: flex-start; padding: 18px; }
   .player-head { flex-direction: column; align-items: flex-start; }
   .views .meta { margin-left: 0; flex-basis: 100%; }
-  .pct-row { grid-template-columns: 6.5em minmax(0, 1fr) 4.5em; gap: 10px; }
+  .pct-row { grid-template-columns: 8em minmax(0, 1fr) 4.5em; gap: 10px; }
 }
 
 /* ---------- 공식 로고·선수 사진 (mlbstatic.com에서 직접 불러옴) */

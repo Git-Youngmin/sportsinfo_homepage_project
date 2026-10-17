@@ -267,6 +267,11 @@ export async function stampPage() {
   }
 }
 
+// 열 이름에 마우스를 올렸을 때 보여 줄 설명: 영문 약어와 풀이
+export function colTip(col) {
+  return [col.en, col.desc].filter(Boolean).join(" · ") || null;
+}
+
 export function showError(root, error) {
   root.replaceChildren(el("div", { class: "notice" }, error.message || String(error)));
 }

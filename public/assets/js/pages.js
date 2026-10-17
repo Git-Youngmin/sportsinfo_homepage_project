@@ -1,6 +1,6 @@
 // 페이지별 화면. <body data-page="...">에 맞는 함수를 실행한다.
 
-import { loadJson, loadTeams, el, formatValue, formatKst, stampPage, teamBadge, teamLogo, avatar, makePercentile, scaleColor, isNum, PITCH_COLORS, showError, OFFICIAL_IMAGES } from "./common.js";
+import { loadJson, loadTeams, el, formatValue, formatKst, colTip, stampPage, teamBadge, teamLogo, avatar, makePercentile, scaleColor, isNum, PITCH_COLORS, showError, OFFICIAL_IMAGES } from "./common.js";
 import { createTable } from "./table.js";
 
 const params = new URLSearchParams(location.search);
@@ -66,7 +66,7 @@ function leaderCard(title, data, key, rows, teams, href, count = 5) {
   return el(
     "article",
     { class: "card leader" },
-    el("header", { class: "card-head" }, el("h3", {}, title), href ? el("a", { class: "more-link", href }, "전체 보기") : null),
+    el("header", { class: "card-head" }, el("h3", {}, title, col.en ? el("small", { class: "en" }, ` ${col.en}`) : null), href ? el("a", { class: "more-link", href }, "전체 보기") : null),
     el(
       "ol",
       { class: "leader-list" },
@@ -172,16 +172,16 @@ async function homePage() {
     leaderCard("홈런", hitters, "hr", qualifiedHitters, teams, "hitters.html?sort=hr"),
     leaderCard("타율", hitters, "avg", qualifiedHitters, teams, "hitters.html?sort=avg"),
     leaderCard("도루", hitters, "sb", qualifiedHitters, teams, "hitters.html?sort=sb"),
-    leaderCard("xwOBA", hitters, "xwoba", qualifiedHitters, teams, "hitters.html?view=스탯캐스트&sort=xwoba"),
-    leaderCard("배럴%", hitters, "barrel", qualifiedHitters, teams, "hitters.html?view=스탯캐스트&sort=barrel")
+    leaderCard("기대 가중출루율", hitters, "xwoba", qualifiedHitters, teams, "hitters.html?view=스탯캐스트&sort=xwoba"),
+    leaderCard("배럴 타구 비율", hitters, "barrel", qualifiedHitters, teams, "hitters.html?view=스탯캐스트&sort=barrel")
   );
   document.querySelector("#pitcher-leaders").replaceChildren(
-    leaderCard("ERA", pitchers, "era", qualifiedPitchers, teams, "pitchers.html?sort=era"),
+    leaderCard("평균자책점", pitchers, "era", qualifiedPitchers, teams, "pitchers.html?sort=era"),
     leaderCard("탈삼진", pitchers, "so", qualifiedPitchers, teams, "pitchers.html?sort=so"),
-    leaderCard("WHIP", pitchers, "whip", qualifiedPitchers, teams, "pitchers.html?sort=whip"),
-    leaderCard("K-BB%", pitchers, "k_bb", qualifiedPitchers, teams, "pitchers.html?view=구위&sort=k_bb"),
+    leaderCard("이닝당 출루허용", pitchers, "whip", qualifiedPitchers, teams, "pitchers.html?sort=whip"),
+    leaderCard("삼진율-볼넷율", pitchers, "k_bb", qualifiedPitchers, teams, "pitchers.html?view=구위&sort=k_bb"),
     leaderCard("직구 구속", pitchers, "fb_velo", qualifiedPitchers, teams, "pitchers.html?view=구위&sort=fb_velo"),
-    leaderCard("xERA", pitchers, "xera", qualifiedPitchers, teams, "pitchers.html?view=피안타 품질&sort=xera")
+    leaderCard("기대 평균자책점", pitchers, "xera", qualifiedPitchers, teams, "pitchers.html?view=피안타 품질&sort=xera")
   );
 
   document.querySelector("#power-top").replaceChildren(powerList(teamsData.teams, 10));
@@ -373,7 +373,7 @@ async function teamsPage() {
                   { class: "team-card-stats" },
                   el("span", {}, "득실 ", el("b", {}, signed(team.diff))),
                   el("span", {}, "OPS ", el("b", {}, formatValue({ type: "rate" }, team.ops))),
-                  el("span", {}, "ERA ", el("b", {}, formatValue({ type: "number", digits: 2 }, team.era)))
+                  el("span", {}, "평균자책점 ", el("b", {}, formatValue({ type: "number", digits: 2 }, team.era)))
                 )
               )
             )
@@ -433,7 +433,7 @@ async function teamPage() {
       ["실점", team.ra, `적은 순 ${rankOf("ra", true)}위`],
       ["득실차", signed(team.diff), `피타고리안 승률 ${formatValue({ type: "rate" }, team.pyth)}`],
       ["팀 OPS", formatValue({ type: "rate" }, team.ops), `30팀 중 ${rankOf("ops")}위`],
-      ["팀 ERA", formatValue({ type: "number", digits: 2 }, team.era), `30팀 중 ${rankOf("era", true)}위`],
+      ["팀 평균자책점", formatValue({ type: "number", digits: 2 }, team.era), `30팀 중 ${rankOf("era", true)}위`],
       ["홈", team.home],
       ["원정", team.away],
       ["최근 10경기", team.last10, `연속 ${team.streak || "-"}`],
@@ -447,7 +447,7 @@ async function teamPage() {
     leaderCard("홈런", hitters, "hr", teamHitters, teams, null, 3),
     leaderCard("OPS", hitters, "ops", teamHitters, teams, null, 3),
     leaderCard("탈삼진", pitchers, "so", teamPitchers, teams, null, 3),
-    leaderCard("ERA", pitchers, "era", teamPitchers, teams, null, 3)
+    leaderCard("평균자책점", pitchers, "era", teamPitchers, teams, null, 3)
   );
 
   const common = { fixed: { team_id: id }, hideColumns: ["team_id", "league"], persist: false };
@@ -544,7 +544,7 @@ function percentilePanel(title, row, data, keys, population) {
         return el(
           "li",
           { class: "pct-row" },
-          el("span", { class: "pct-label", title: col.desc || null }, col.label),
+          el("span", { class: "pct-label", title: colTip(col) }, col.label, col.en ? el("small", { class: "en" }, col.en) : null),
           el(
             "span",
             { class: "pct-track" },
@@ -666,7 +666,7 @@ async function playerPage() {
         ["홈런", hitter.hr],
         ["타점", hitter.rbi],
         ["도루", hitter.sb],
-        ["wOBA", fmt(hitters, "woba", hitter)],
+        ["가중출루율", fmt(hitters, "woba", hitter)],
       ]),
       percentilePanel(
         "백분위 순위",
@@ -688,11 +688,11 @@ async function playerPage() {
         ["이닝", fmt(pitchers, "ip", pitcher)],
         ["승-패", `${pitcher.w}-${pitcher.l}`],
         ["세이브", pitcher.sv],
-        ["ERA", fmt(pitchers, "era", pitcher)],
-        ["WHIP", fmt(pitchers, "whip", pitcher)],
+        ["평균자책점", fmt(pitchers, "era", pitcher)],
+        ["이닝당 출루허용", fmt(pitchers, "whip", pitcher)],
         ["탈삼진", pitcher.so],
-        ["삼진%", fmt(pitchers, "k_pct", pitcher)],
-        ["볼넷%", fmt(pitchers, "bb_pct", pitcher)],
+        ["삼진율", fmt(pitchers, "k_pct", pitcher)],
+        ["볼넷율", fmt(pitchers, "bb_pct", pitcher)],
       ]),
       percentilePanel(
         "백분위 순위",

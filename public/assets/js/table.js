@@ -11,7 +11,7 @@
 //   hideFilters  화면에서 뺄 필터 (적용도 하지 않음)
 //   search       false면 검색창을 숨김
 
-import { el, formatValue, formatKst, teamBadge, store, makePercentile, heatColor, NUMERIC_TYPES } from "./common.js";
+import { el, formatValue, formatKst, colTip, teamBadge, store, makePercentile, heatColor, NUMERIC_TYPES } from "./common.js";
 
 const isMissing = (value) => value === null || value === undefined || value === "";
 
@@ -202,7 +202,7 @@ export function createTable(root, data, teams, options = {}) {
             },
           });
           input.checked = keys.has(col.key);
-          return el("label", { class: "check", title: col.desc || null }, input, col.label);
+          return el("label", { class: "check", title: colTip(col) }, input, el("span", {}, col.label, col.en ? el("small", { class: "en" }, ` ${col.en}`) : null));
         })
     );
   }
@@ -276,7 +276,7 @@ export function createTable(root, data, teams, options = {}) {
             {
               scope: "col",
               class: [col.sticky && "sticky", NUMERIC_TYPES.has(col.type) && "num"].filter(Boolean).join(" ") || null,
-              title: col.desc || null,
+              title: colTip(col),
               "aria-sort": active ? (state.dir === 1 ? "ascending" : "descending") : null,
             },
             el("button", { type: "button", class: "sort", onclick: () => sortBy(col) }, col.label)
