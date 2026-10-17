@@ -1,15 +1,16 @@
 :root {
-  /* 낮 경기: 분필 라인의 크림색 바탕, 잔디 초록, 내야 흙 주황, 전광판 남색 */
-  --bg: #f4f1e8;
-  --surface: #ffffff;
-  --surface-2: #ece7da;
-  --head: #e5eee3;
-  --text: #17201a;
-  --muted: #5c665e;
-  --line: #e0d9c8;
+  /* 낮 경기: 내야 흙빛 바탕, 상아색 카드, 잔디 초록, 전광판 남색 */
+  --bg: #e9dcc8;
+  --glow: rgba(255, 250, 240, 0.55);
+  --surface: #fffcf6;
+  --surface-2: #f2e9db;
+  --head: #e4ecdf;
+  --text: #1f1a14;
+  --muted: #5e5446;
+  --line: #e3d5bf;
   --accent: #1a6a43;
   --accent-soft: #e0eee4;
-  --clay: #b5562a;
+  --clay: #a64d22;
   --turf-1: #175a3a;
   --turf-2: #1c6644;
   --board: #102338;
@@ -20,64 +21,70 @@
   --warn-bg: #fff4d6;
   --warn-text: #6b4a00;
   --radius: 12px;
-  --shadow: 0 1px 2px rgba(40, 32, 16, 0.07);
+  --shadow: 0 1px 2px rgba(74, 48, 22, 0.08), 0 6px 18px rgba(74, 48, 22, 0.06);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    /* 야간 경기: 밤하늘 남색 바탕, 조명 받은 잔디, 따뜻한 흙색 */
-    --bg: #0b1218;
-    --surface: #131c24;
-    --surface-2: #1b2630;
-    --head: #17271e;
-    --text: #e8ece6;
-    --muted: #9fabb0;
-    --line: #26323c;
+    /* 야간 경기: 짙은 흙빛 바탕, 조명 받은 잔디, 따뜻한 흙색 */
+    --bg: #14100c;
+    --glow: rgba(255, 205, 140, 0.06);
+    --surface: #1d1814;
+    --surface-2: #28211b;
+    --head: #1a271e;
+    --text: #ece6dc;
+    --muted: #aca291;
+    --line: #352c24;
     --accent: #6cc495;
     --accent-soft: #17291f;
     --clay: #e28a5c;
     --turf-1: #113d29;
     --turf-2: #154832;
-    --board: #070e16;
-    --board-text: #a9b5c0;
+    --board: #0b0907;
+    --board-text: #b8ad9c;
     --gold: #f3c44f;
     --up: #4cc26e;
     --down: #ff7070;
     --warn-bg: #3a2f10;
     --warn-text: #f3d98a;
-    --shadow: none;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
   }
 }
 
 :root[data-theme="dark"] {
-  /* 야간 경기: 밤하늘 남색 바탕, 조명 받은 잔디, 따뜻한 흙색 */
-  --bg: #0b1218;
-  --surface: #131c24;
-  --surface-2: #1b2630;
-  --head: #17271e;
-  --text: #e8ece6;
-  --muted: #9fabb0;
-  --line: #26323c;
+  /* 야간 경기: 짙은 흙빛 바탕, 조명 받은 잔디, 따뜻한 흙색 */
+  --bg: #14100c;
+  --glow: rgba(255, 205, 140, 0.06);
+  --surface: #1d1814;
+  --surface-2: #28211b;
+  --head: #1a271e;
+  --text: #ece6dc;
+  --muted: #aca291;
+  --line: #352c24;
   --accent: #6cc495;
   --accent-soft: #17291f;
   --clay: #e28a5c;
   --turf-1: #113d29;
   --turf-2: #154832;
-  --board: #070e16;
-  --board-text: #a9b5c0;
+  --board: #0b0907;
+  --board-text: #b8ad9c;
   --gold: #f3c44f;
   --up: #4cc26e;
   --down: #ff7070;
   --warn-bg: #3a2f10;
   --warn-text: #f3d98a;
-  --shadow: none;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
 }
 
 * { box-sizing: border-box; }
 
 body {
   margin: 0;
-  background: var(--bg);
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 120% 60% at 50% -10%, var(--glow), transparent 60%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .22 0 0 0 0 .1 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.22'/%3E%3C/svg%3E");
+  background-attachment: fixed, scroll;
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Segoe UI", sans-serif;
   line-height: 1.55;
