@@ -1,6 +1,6 @@
 // 페이지별 화면. <body data-page="...">에 맞는 함수를 실행한다.
 
-import { loadJson, loadTeams, el, formatValue, teamBadge, avatar, makePercentile, scaleColor, isNum, PITCH_COLORS, showError } from "./common.js";
+import { loadJson, loadTeams, el, formatValue, teamBadge, teamLogo, avatar, makePercentile, scaleColor, isNum, PITCH_COLORS, showError, OFFICIAL_IMAGES } from "./common.js";
 import { createTable } from "./table.js";
 
 const params = new URLSearchParams(location.search);
@@ -69,7 +69,7 @@ function leaderCard(title, data, key, rows, teams, href, count = 5) {
           "li",
           {},
           el("span", { class: "rank" }, i + 1),
-          avatar(row.name, team, "sm"),
+          avatar(row.name, team, "sm", row.id),
           el("span", { class: "who" }, el("a", { href: `player.html?id=${row.id}` }, row.name), teamBadge(team, { name: "short" })),
           el("span", { class: "value" }, formatValue(col, row[key]))
         );
@@ -392,7 +392,9 @@ async function teamPage() {
     el(
       "div",
       { class: "team-head", style: { background: team.color, color: team.text } },
-      el("span", { class: "badge xl", style: { borderColor: team.text, color: team.text } }, team.abbr),
+      OFFICIAL_IMAGES
+        ? el("span", { class: "logo-tile" }, teamLogo(team, { size: "xl", dark: false }))
+        : el("span", { class: "badge xl", style: { borderColor: team.text, color: team.text } }, team.abbr),
       el(
         "div",
         {},
@@ -537,7 +539,7 @@ async function playerPage() {
     el(
       "header",
       { class: "player-head", style: { borderTopColor: team?.color } },
-      avatar(base.name, team, "xl"),
+      avatar(base.name, team, "xl", id),
       el(
         "div",
         {},

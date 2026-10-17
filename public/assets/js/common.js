@@ -58,20 +58,54 @@ export function formatValue(col, value) {
   return col.type === "signed" && n > 0 ? `+${text}` : text;
 }
 
+// ---------------------------------------------------------------- 공식 로고·선수 사진
+// MLB가 공개 제공하는 이미지 서버(mlbstatic.com)에서 직접 불러온다. 저장소나 우리 서버에는 복사하지 않는다.
+// 권리자 요청 등으로 내려야 하면 이 값을 false로 바꾸면 모든 화면이 자체 배지·머리글자로 돌아간다.
+// (근거와 검토 내용: docs/IMAGES.md)
+export const OFFICIAL_IMAGES = true;
+
+const LOGO_BASE = "https://www.mlbstatic.com/team-logos";
+const HEADSHOT_BASE = "https://img.mlbstatic.com/mlb-photos/image/upload/d_people:generic:headshot:67:current.png";
+
+export const logoUrl = (teamId, variant = "team-cap-on-light") => `${LOGO_BASE}/${variant}/${teamId}.svg`;
+export const headshotUrl = (playerId, width = 120) => `${HEADSHOT_BASE}/w_${width},q_auto:good/v1/people/${playerId}/headshot/67/current`;
+
+function colorBadge(team, size) {
+  return el("span", { class: `badge ${size}`.trim(), style: { background: team.color, color: team.text }, title: team.name }, team.abbr);
+}
+
+// 밝은 화면과 어두운 화면에서 잘 보이는 로고 버전을 각각 쓴다. 불러오지 못하면 색 배지로 바꾼다.
+export function teamLogo(team, { size = "", label = true, dark = true } = {}) {
+  const img = el("img", {
+    class: `logo ${size}`.trim(),
+    src: logoUrl(team.id),
+    alt: label ? `${team.name} 로고` : "",
+    title: team.name,
+    loading: "lazy",
+    decoding: "async",
+    width: 40,
+    height: 40,
+    onerror: () => picture.replaceWith(colorBadge(team, size)),
+  });
+  const picture = el(
+    "picture",
+    { class: "logo-wrap" },
+    dark ? el("source", { srcset: logoUrl(team.id, "team-cap-on-dark"), media: "(prefers-color-scheme: dark)" }) : null,
+    img
+  );
+  return picture;
+}
+
 export function teamBadge(team, { name = false, link = false, size = "" } = {}) {
   if (!team) return el("span", { class: "muted" }, "-");
-  const badge = el(
-    "span",
-    { class: `badge ${size}`.trim(), style: { background: team.color, color: team.text }, title: team.name },
-    team.abbr
-  );
-  const content = name ? [badge, el("span", { class: "team-name" }, name === "short" ? team.short : team.name)] : [badge];
+  const mark = OFFICIAL_IMAGES ? teamLogo(team, { size, label: !name }) : colorBadge(team, size);
+  const content = name ? [mark, el("span", { class: "team-name" }, name === "short" ? team.short : team.name)] : [mark];
   return link
     ? el("a", { class: "team-cell", href: `team.html?id=${team.id}` }, content)
     : el("span", { class: "team-cell" }, content);
 }
 
-export function avatar(name, team, size = "") {
+export function avatar(name, team, size = "", playerId = null) {
   const initials = String(name)
     .split(/[\s-]+/)
     .filter(Boolean)
@@ -80,7 +114,19 @@ export function avatar(name, team, size = "") {
     .join("")
     .toUpperCase();
   const style = team ? { background: team.color, color: team.text } : null;
-  return el("span", { class: `avatar ${size}`.trim(), style, "aria-hidden": "true" }, initials);
+  const box = el("span", { class: `avatar ${size}`.trim(), style, "aria-hidden": "true" }, initials);
+  if (OFFICIAL_IMAGES && playerId) {
+    const photo = el("img", {
+      src: headshotUrl(playerId, size === "xl" ? 240 : 96),
+      alt: "",
+      loading: "lazy",
+      decoding: "async",
+      onerror: () => photo.remove(),
+      onload: () => box.classList.add("has-photo"),
+    });
+    box.append(photo);
+  }
+  return box;
 }
 
 // 값 목록에서 백분위(0~100)를 구하는 함수를 만든다. 같은 값은 중간 순위로 본다.
