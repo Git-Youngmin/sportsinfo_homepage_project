@@ -6,7 +6,7 @@
 ## 확정된 결정
 - 구축 방식: 순수 HTML + CSS + JS(ES 모듈) + JSON. 빌드 단계 없음 (`docs/DECISIONS.md` 참고)
 - 호스팅: Cloudflare Pages. 배포 폴더는 `public/`, 빌드 명령 없음. 테스트 주소 `https://sportsinfo-homepage-project.pages.dev`
-- 데이터 갱신: 하루 1회. 실시간 기능은 초기 범위 밖
+- 데이터 갱신: **GitHub Actions가 매일 한국 시간 16:37(UTC 07:37)에 자동 실행**한다 (`.github/workflows/update-data.yml`). 수집 성공 시에만 `public/data`를 커밋·푸시하고, Cloudflare Pages가 자동 배포한다. 실패하면 기존 데이터를 그대로 두고 Actions가 실패로 표시한다. 수동 실행은 저장소 Actions 탭의 "데이터 갱신" > Run workflow. 실시간 기능은 초기 범위 밖
 - 이름: StatsLab. 도메인은 미정 (`.io` 또는 `.net` 후보)
 - 운영: **무료·비수익**으로 시작한다. 데이터는 MLB Stats API와 Baseball Savant를 쓴다. 이 데이터는 MLB Advanced Media 소유이며 고지문상 개인·비상업 이용만 허용되므로, 수익화 전에는 허가를 받거나 라이선스 API로 교체해야 한다 (`docs/DATA_SOURCES.md`)
 - 이미지: 공식 팀 로고와 선수 사진을 MLB 이미지 서버(mlbstatic.com)에서 **직접 불러와** 쓴다. 저장소에 복사하지 않는다. `common.js`의 `OFFICIAL_IMAGES = false`로 바꾸면 자체 배지·머리글자로 돌아간다 (`docs/IMAGES.md`)
@@ -22,7 +22,8 @@
 - `public/data/` : `teams.json`(팀·순위), `team-stats.json`, `hitters.json`, `pitchers.json`, `arsenal.json`(구종), `meta.json`
   - 표 JSON은 `columns`, `rows`, `filters`, `presets`, `defaultSort`, `note`로 구성된다
   - 열 `type`: text, number, rate(.316 형식), ip(이닝), signed, player, team. `heat`: high/low면 백분위 색을 칠한다
-- `scripts/fetch_data.py` : 데이터를 받아 `public/data/*.json`을 만든다. 표준 라이브러리만 사용한다
+- `scripts/fetch_data.py` : 데이터를 받아 `public/data/*.json`을 만든다. 표준 라이브러리만 사용한다. 시즌은 자동 선택(올해 경기가 없으면 지난 시즌), 집계 기준(타석·이닝)은 시즌 초반에 경기 수에 맞춰 낮춘다. 모든 JSON에 `updated_at`(UTC)을 넣는다
+- `.github/workflows/update-data.yml` : 매일 갱신. 갱신 시각은 `common.js`의 `stampPage()`가 모든 페이지 바닥글에 한국 시간으로 쓰고, 36시간 넘게 갱신이 없으면 화면 위에 지연 안내를 띄운다
 - `docs/` : 결정 기록과 조사 메모
 
 ## 규칙
@@ -32,7 +33,7 @@
 - 사이트 이름이나 도메인에 MLB, Savant 같은 상표를 직접 쓰지 않는다.
 - **광고, 후원, 유료 기능을 붙이지 않는다.** 데이터 권리를 정리하기 전까지 유지한다.
 - MLB 서버 호출은 `scripts/fetch_data.py`를 하루 1회 실행할 때만 한다(요청 사이 1초 이상). 방문자 요청마다 호출하지 않는다.
-- 원본 전체를 올리지 않는다. 200타석 이상 타자, 40이닝 이상 투수, 그 투수의 50구 이상 구종의 시즌 합계만 가공해 싣는다. 중지 요청을 받으면 즉시 수집을 멈추고 사용자에게 알린다.
+- 원본 전체를 올리지 않는다. 200타석 이상 타자, 40이닝 이상 투수(시즌 초반에는 기준을 낮춤), 그 투수의 50구 이상 구종의 시즌 합계만 가공해 싣는다. 중지 요청을 받으면 즉시 수집을 멈추고 사용자에게 알린다.
 - 파워랭킹과 백분위는 자체 계산이며 화면에 그렇게 밝힌다.
 - 로고·사진은 팀·선수 옆에 알아보는 용도로만 작게 쓰고, 고치거나 StatsLab 브랜드로 쓰지 않는다. 이미지 파일을 저장소에 넣지 않는다. 권리자가 요청하면 `OFFICIAL_IMAGES`를 끄고 사용자에게 알린다.
 - 구조나 규칙을 바꾸기 전에는 사용자 동의를 받는다.
@@ -42,7 +43,7 @@
 
 ## 아직 정해지지 않은 것
 - 도메인
-- 데이터 자동 갱신 방식 (GitHub Actions 하루 1회 등)
+- 갱신 실패 알림 방식 (지금은 GitHub 기본 이메일 알림에 의존)
 - 한국어 선수 이름 표기 (현재는 영문 이름)
 - 권리자 삭제 요청을 받을 연락 창구
 - 카드 시세(PSA 등) 연동 여부. PSA 공식 API는 일 100회 제한이라 결과를 저장해 재사용해야 한다.

@@ -584,6 +584,9 @@ footer.site {
   padding: 22px 0 32px;
 }
 footer.site p { margin: 0 0 6px; }
+footer.site .stamp { color: #ffffff; margin-bottom: 10px; }
+footer.site .stamp b { color: var(--gold); }
+.notice.stale { border-left: 4px solid var(--clay); }
 
 /* ---------- 홈 첫 화면: 잔디와 내야 다이아몬드 */
 .hero {

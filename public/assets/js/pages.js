@@ -1,6 +1,6 @@
 // 페이지별 화면. <body data-page="...">에 맞는 함수를 실행한다.
 
-import { loadJson, loadTeams, el, formatValue, teamBadge, teamLogo, avatar, makePercentile, scaleColor, isNum, PITCH_COLORS, showError, OFFICIAL_IMAGES } from "./common.js";
+import { loadJson, loadTeams, el, formatValue, formatKst, stampPage, teamBadge, teamLogo, avatar, makePercentile, scaleColor, isNum, PITCH_COLORS, showError, OFFICIAL_IMAGES } from "./common.js";
 import { createTable } from "./table.js";
 
 const params = new URLSearchParams(location.search);
@@ -155,7 +155,7 @@ async function homePage() {
     loadJson("data/arsenal.json"),
   ]);
   const teams = teamsData.byId;
-  document.querySelector("[data-updated]").textContent = `${teamsData.season} 정규시즌 · 마지막 갱신 ${teamsData.updated}`;
+  document.querySelector("[data-updated]").textContent = `${teamsData.season} 정규시즌 · 마지막 갱신 ${formatKst(teamsData.updated_at) || teamsData.updated}`;
 
   const qualifiedHitters = hitters.rows.filter((row) => row.qualified);
   const qualifiedPitchers = pitchers.rows.filter((row) => row.qualified);
@@ -295,6 +295,7 @@ function leagueView(view, data) {
     title: "리그 순위",
     unit: "팀",
     updated: data.updated,
+    updated_at: data.updated_at,
     note: "피타고리안 승률은 득점과 실점으로 계산한 기대 승률입니다(지수 1.83).",
     defaultSort: { key: "pct", dir: -1 },
     filters: [{ key: "league", label: "리그", options: [["AL", "아메리칸리그"], ["NL", "내셔널리그"]], all: "전체 리그" }],
@@ -718,4 +719,5 @@ const PAGES = {
   table: tablePage,
 };
 
+stampPage();
 (PAGES[document.body.dataset.page] || tablePage)().catch((error) => showError(document.querySelector("main"), error));

@@ -11,7 +11,7 @@
 //   hideFilters  화면에서 뺄 필터 (적용도 하지 않음)
 //   search       false면 검색창을 숨김
 
-import { el, formatValue, teamBadge, store, makePercentile, heatColor, NUMERIC_TYPES } from "./common.js";
+import { el, formatValue, formatKst, teamBadge, store, makePercentile, heatColor, NUMERIC_TYPES } from "./common.js";
 
 const isMissing = (value) => value === null || value === undefined || value === "";
 
@@ -295,7 +295,8 @@ export function createTable(root, data, teams, options = {}) {
     const rest = list.length - shown.length;
     more.hidden = rest <= 0;
     more.textContent = `더 보기 (${rest.toLocaleString("ko-KR")}${data.unit || "건"} 남음)`;
-    const updated = data.updated ? ` · 갱신 ${data.updated}` : "";
+    const stamp = formatKst(data.updated_at) || data.updated;
+    const updated = stamp ? ` · 갱신 ${stamp}` : "";
     meta.textContent = `${list.length.toLocaleString("ko-KR")}${data.unit || "건"}${updated}`;
   }
 

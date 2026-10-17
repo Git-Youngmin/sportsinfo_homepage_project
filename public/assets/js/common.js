@@ -207,6 +207,66 @@ export const PITCH_COLORS = {
   EP: "#888888",
 };
 
+// ---------------------------------------------------------------- 갱신 시각
+// 데이터는 매일 1회(한국 시간 16:37경) GitHub Actions가 갱신한다. (.github/workflows/update-data.yml)
+const REFRESH_UTC = { hour: 7, minute: 37 };
+const STALE_HOURS = 36;
+
+const kstFormat = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+export function formatKst(iso) {
+  const date = new Date(iso);
+  if (!iso || Number.isNaN(date.getTime())) return "";
+  const part = Object.fromEntries(kstFormat.formatToParts(date).map((p) => [p.type, p.value]));
+  const hour = part.hour === "24" ? "00" : part.hour;
+  return `${part.year}-${part.month}-${part.day} ${hour}:${part.minute} KST`;
+}
+
+function nextRefresh(now = new Date()) {
+  const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), REFRESH_UTC.hour, REFRESH_UTC.minute));
+  if (next <= now) next.setUTCDate(next.getUTCDate() + 1);
+  return next;
+}
+
+// 모든 페이지 바닥글에 마지막 갱신 시각을 쓰고, 갱신이 멈췄으면 위쪽에 알린다.
+export async function stampPage() {
+  try {
+    const meta = await loadJson("data/meta.json");
+    const footer = document.querySelector("footer.site .wrap");
+    const last = formatKst(meta.updated_at) || meta.updated || "";
+    if (footer && last) {
+      const stamp = el(
+        "p",
+        { class: "stamp" },
+        el("b", {}, `데이터 마지막 갱신 ${last}`),
+        ` · ${meta.season} 시즌 · 매일 1회 자동 갱신(다음 ${formatKst(nextRefresh().toISOString()).slice(5, 16)} 무렵)`
+      );
+      footer.prepend(stamp);
+    }
+    const age = meta.updated_at ? (Date.now() - new Date(meta.updated_at).getTime()) / 36e5 : 0;
+    const main = document.querySelector("main");
+    if (main && age > STALE_HOURS) {
+      main.prepend(
+        el(
+          "div",
+          { class: "notice stale", role: "status" },
+          `데이터 갱신이 지연되고 있습니다. 마지막 갱신은 ${last}이며, 표시된 기록이 최신이 아닐 수 있습니다.`
+        )
+      );
+    }
+  } catch {
+    // 갱신 시각을 읽지 못해도 페이지는 그대로 보여 준다.
+  }
+}
+
 export function showError(root, error) {
   root.replaceChildren(el("div", { class: "notice" }, error.message || String(error)));
 }

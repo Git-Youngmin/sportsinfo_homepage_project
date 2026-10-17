@@ -11,8 +11,10 @@
 - 원본 전체를 싣지 않는다. 일정 기준(타석, 이닝, 투구 수) 이상인 선수의 시즌 합계만 가공해 저장한다.
 
 사용법
-    python3 scripts/fetch_data.py            # 올해 시즌
+    python3 scripts/fetch_data.py            # 시즌 자동 선택(개막 전이면 지난 시즌)
     python3 scripts/fetch_data.py --season 2025
+
+자동 실행: .github/workflows/update-data.yml (매일 한국 시간 16:37)
 """
 
 import argparse
@@ -24,7 +26,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "public" / "data"
@@ -33,8 +35,9 @@ USER_AGENT = "StatsLab/0.2 (once-a-day batch, non-commercial)"
 STATS_API = "https://statsapi.mlb.com/api/v1"
 SAVANT = "https://baseballsavant.mlb.com/leaderboard"
 
-MIN_PA = 200  # 타자 집계 기준 타석
-MIN_IP = 40  # 투수 집계 기준 이닝
+# 집계 기준. 시즌 초반에는 경기 수에 맞춰 낮춘다(set_thresholds 참고).
+MIN_PA = 200  # 타자 집계 기준 타석 (시즌 전체 기준 값)
+MIN_IP = 40  # 투수 집계 기준 이닝 (시즌 전체 기준 값)
 MIN_ARSENAL_PITCHES = 50  # 구종 집계 기준 투구 수
 REQUEST_GAP = 1.0  # 요청 사이 최소 간격(초)
 
@@ -120,6 +123,15 @@ PITCH_SPEED_KEY = {
 }
 
 _last_request = 0.0
+
+KST = timezone(timedelta(hours=9))
+
+
+def set_thresholds(avg_games: float) -> None:
+    """시즌 초반에는 기준 타석·이닝을 경기 수에 맞춰 낮춘다. 시즌 중반부터는 200타석, 40이닝."""
+    global MIN_PA, MIN_IP
+    MIN_PA = max(25, min(200, int(avg_games * 1.3)))
+    MIN_IP = max(8, min(40, int(avg_games * 0.25)))
 
 
 # ---------------------------------------------------------------- 요청 도구
@@ -276,7 +288,7 @@ def record_split(team: dict, kind: str) -> str:
 
 def build_teams(season: int) -> tuple[list[dict], dict[int, int]]:
     current = standings(season)
-    previous = standings(season, date.today() - timedelta(days=7))
+    previous = standings(season, datetime.now(KST).date() - timedelta(days=7))
     hitting = team_season_stats(season, "hitting")
     pitching = team_season_stats(season, "pitching")
 
@@ -720,23 +732,39 @@ def write_json(name: str, payload: dict) -> None:
     path.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
 
 
+def pick_season(requested: int | None) -> int:
+    """올해 정규시즌 경기가 아직 없으면(겨울~개막 전) 지난 시즌 데이터를 쓴다."""
+    if requested:
+        return requested
+    year = datetime.now(KST).year
+    played = sum(team["wins"] + team["losses"] for team in standings(year))
+    return year if played else year - 1
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--season", type=int, default=date.today().year)
+    parser.add_argument("--season", type=int, help="시즌 연도. 생략하면 자동 선택")
     args = parser.parse_args()
-    season = args.season
 
     try:
+        season = pick_season(args.season)
         teams, team_games = build_teams(season)
+        if len(teams) != 30:
+            raise RuntimeError(f"팀 수가 30이 아닙니다: {len(teams)}")
+        set_thresholds(sum(team_games.values()) / len(team_games))
         speeds = savant_csv("pitch-arsenals", id_key="pitcher", year=season, min=MIN_ARSENAL_PITCHES, type="avg_speed", hand="")
         hitters = build_hitters(season, team_games)
         pitchers = build_pitchers(season, team_games, speeds)
         arsenal = build_arsenal(season, pitchers, speeds)
+        if not hitters["rows"] or not pitchers["rows"] or not arsenal["rows"]:
+            raise RuntimeError("집계 결과가 비어 있습니다. 기존 데이터를 유지합니다.")
     except (RuntimeError, KeyError, IndexError, ValueError) as error:
         print(f"수집 실패: {error}", file=sys.stderr)
         return 1
 
-    today = date.today().isoformat()
+    now = datetime.now(timezone.utc)
+    updated_at = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    today = now.astimezone(KST).date().isoformat()
     datasets = {
         "teams.json": {"season": season, "teams": teams},
         "team-stats.json": team_stats_table(season, teams),
@@ -747,11 +775,13 @@ def main() -> int:
     # 모두 성공했을 때만 덮어쓴다.
     for name, payload in datasets.items():
         payload["updated"] = today
+        payload["updated_at"] = updated_at
         write_json(name, payload)
     write_json(
         "meta.json",
         {
             "updated": today,
+            "updated_at": updated_at,
             "season": season,
             "min_pa": MIN_PA,
             "min_ip": MIN_IP,
