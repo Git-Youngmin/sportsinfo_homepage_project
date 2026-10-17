@@ -142,3 +142,5 @@ footer.site {
   padding: 20px 0 32px;
 }
 footer.site p { margin: 0 0 6px; }
+
+.note { margin: 10px 2px 0; line-height: 1.5; }

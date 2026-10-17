@@ -51,6 +51,13 @@ function renderTable(root, data) {
   wrap.appendChild(table);
   root.appendChild(wrap);
 
+  if (data.note) {
+    const note = document.createElement("p");
+    note.className = "meta note";
+    note.textContent = data.note;
+    root.appendChild(note);
+  }
+
   const headRow = document.createElement("tr");
   columns.forEach((col) => {
     const th = document.createElement("th");

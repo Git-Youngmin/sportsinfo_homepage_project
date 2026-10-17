@@ -1,4 +1,8 @@
 {
   "updated": "2026-10-17",
-  "sample": true
+  "season": 2026,
+  "sources": [
+    "MLB Stats API",
+    "Baseball Savant"
+  ]
 }
