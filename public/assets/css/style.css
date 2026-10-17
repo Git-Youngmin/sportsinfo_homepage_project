@@ -118,6 +118,11 @@ nav.main a {
   white-space: nowrap;
 }
 nav.main a:hover { background: rgba(255, 255, 255, 0.1); color: #ffffff; text-decoration: none; }
+@media (max-width: 480px) {
+  header.site .wrap { gap: 10px; }
+  nav.main { gap: 0; }
+  nav.main a { font-size: 0.88rem; padding: 8px 6px; }
+}
 nav.main a[aria-current="page"] { color: #ffffff; font-weight: 700; background: rgba(255, 255, 255, 0.16); box-shadow: inset 0 -2px 0 var(--gold); }
 
 /* ---------- 본문 */
@@ -652,32 +657,38 @@ footer.site .stamp b { color: var(--gold); }
 
 /* ---------- 일정·포스트시즌 */
 .chip.warn { background: var(--warn-bg); color: var(--warn-text); }
-.schedule-list > .card.empty { grid-column: 1 / -1; }
-.schedule-list { display: grid; gap: 18px 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); align-items: start; }
-.day h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 1rem; }
-.day h3 .meta { margin-left: auto; font-weight: 400; }
-.games { display: grid; gap: 8px; }
-.game {
-  display: grid;
-  grid-template-columns: 5.2em minmax(0, 1fr);
-  gap: 4px 12px;
-  align-items: center;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  padding: 10px 12px;
-  box-shadow: var(--shadow);
-}
-.game.postponed, .game.cancelled { opacity: 0.8; }
-.game-when { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; font-size: 0.85rem; }
-.game-teams { display: grid; gap: 4px; min-width: 0; }
-.game-team { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.game-team .score { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 1.05rem; min-width: 1.6em; text-align: right; }
-.game-team.lose { color: var(--muted); }
-.game-team.lose .team-cell { color: var(--muted); }
-.game-team.win .team-name, .game-team.win .score { font-weight: 800; }
-.game-notes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: 0.78rem; color: var(--muted); border-top: 1px dashed var(--line); padding-top: 6px; margin-top: 2px; }
 .card.empty { padding: 28px; text-align: center; color: var(--muted); }
+
+.schedule-list { display: grid; gap: 22px; max-width: 920px; }
+.day h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; font-size: 1.2rem; }
+.day h3 .meta { margin-left: auto; font-weight: 400; }
+.games { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+.game { display: grid; grid-template-columns: 8em minmax(0, 1fr); gap: 4px 14px; align-items: center; padding: 14px 16px; border-top: 1px solid var(--line); }
+.game:first-child { border-top: 0; }
+.game.postponed, .game.cancelled { background: var(--surface-2); }
+.game-when { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; font-size: 1rem; }
+.matchup { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 12px; font-size: 1.1rem; }
+.mu-team { display: flex; align-items: center; min-width: 0; }
+.mu-team.away { justify-content: flex-end; text-align: right; }
+.mu-team .team-cell { white-space: normal; gap: 8px; }
+.mu-team.away .team-cell { flex-direction: row-reverse; }
+.mu-team .logo { width: 30px; height: 30px; }
+.mu-team .badge { font-size: 0.8rem; }
+.mu-team.win .team-name { font-weight: 800; }
+.mu-team.lose, .mu-team.lose .team-cell { color: var(--muted); }
+.mu-score { display: inline-flex; align-items: baseline; justify-content: center; gap: 8px; min-width: 4.6em; font-size: 1.5rem; font-variant-numeric: tabular-nums; color: var(--muted); }
+.mu-score b { font-weight: 500; }
+.mu-score b.won { font-weight: 800; color: var(--text); }
+.mu-score i { font-style: normal; font-size: 1.1rem; }
+.mu-score.vs { font-size: 0.95rem; }
+.game-notes { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 10px; align-items: center; margin-top: 8px; font-size: 0.85rem; color: var(--muted); }
+@media (max-width: 640px) {
+  .game { grid-template-columns: 1fr; padding: 12px; }
+  .game-when { flex-direction: row; align-items: center; gap: 8px; font-size: 0.95rem; }
+  .matchup { font-size: 1rem; gap: 8px; }
+  .mu-team .logo { width: 26px; height: 26px; }
+  .mu-score { min-width: 3.6em; font-size: 1.3rem; }
+}
 
 .champion {
   display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
@@ -685,28 +696,35 @@ footer.site .stamp b { color: var(--gold); }
   padding: 14px 18px; margin-bottom: 16px; font-weight: 700;
 }
 .champion .team-cell { color: #ffffff; }
-.bracket-band { margin-bottom: 22px; }
-.bracket-band > h2 { margin-bottom: 8px; }
-.bracket { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); align-items: start; }
-.round { display: grid; gap: 10px; align-content: start; }
-.round > h3 { margin: 0; font-size: 0.85rem; color: var(--muted); font-weight: 700; }
-.series { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; box-shadow: var(--shadow); display: grid; gap: 6px; }
+
+/* 포스트시즌 트리: 왼쪽에서 오른쪽으로 올라간다. 선은 JS가 그린다. */
+.tree-scroll { overflow-x: auto; padding-bottom: 8px; margin-bottom: 18px; }
+.tree { position: relative; display: grid; grid-template-columns: repeat(4, minmax(190px, 1fr)); column-gap: 44px; row-gap: 8px; min-width: 900px; }
+.tree-lines { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+.tree-lines path { fill: none; stroke: var(--muted); stroke-width: 2; opacity: 0.45; stroke-linejoin: round; }
+.tree-lines path.won { stroke: var(--accent); opacity: 1; stroke-width: 3; }
+.tree-head { font-size: 0.85rem; font-weight: 700; color: var(--muted); padding-bottom: 6px; border-bottom: 2px solid var(--line); }
+.band-label { margin-top: 14px; font-weight: 800; font-size: 1rem; display: flex; align-items: center; gap: 8px; }
+.band-label::before { content: ""; width: 10px; height: 10px; background: var(--clay); transform: rotate(45deg); }
+.tree-col { display: flex; flex-direction: column; justify-content: space-around; gap: 14px; padding: 6px 0; position: relative; }
+.tree-col.ws { justify-content: center; }
+.series {
+  display: grid; gap: 6px; text-align: left; width: 100%; font: inherit; color: var(--text); cursor: pointer;
+  background: var(--surface); border: 2px solid var(--line); border-radius: var(--radius); padding: 10px; box-shadow: var(--shadow);
+  position: relative; z-index: 1;
+}
+.series:hover { border-color: var(--accent); }
+.series[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow); }
+.series.placeholder { cursor: default; color: var(--muted); text-align: center; border-style: dashed; padding: 22px 10px; }
 .series-head { display: flex; justify-content: space-between; align-items: center; font-size: 0.78rem; color: var(--muted); }
-.series-team { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px; border-radius: 8px; background: var(--surface-2); }
-.series-team .wins { font-size: 1.2rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.series-team { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 8px; background: var(--surface-2); font-size: 1rem; }
+.series-team .team-cell { gap: 8px; }
+.series-team .logo { width: 28px; height: 28px; }
+.series-team .wins { font-size: 1.3rem; font-weight: 800; font-variant-numeric: tabular-nums; }
 .series-team.win { background: var(--accent-soft); }
 .series-team.win .team-name { font-weight: 800; }
-.series-team.lose { color: var(--muted); }
-.series-team.lose .team-cell { color: var(--muted); }
-.series-status { margin: 2px 0 0; font-weight: 700; font-size: 0.9rem; }
-.series .meta { margin: 0; }
-.series-games summary { cursor: pointer; font-size: 0.8rem; color: var(--accent); }
-.series-games ol { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; font-size: 0.8rem; }
-.series-games li { display: flex; flex-wrap: wrap; gap: 0 8px; font-variant-numeric: tabular-nums; }
-.series-games .no { min-width: 3.2em; }
-.series-games .when { white-space: nowrap; }
-.series-games .res { margin-left: auto; white-space: nowrap; }
-.round:only-child .series { max-width: 520px; }
-.series-games .no { color: var(--muted); }
-.series-games .when { color: var(--muted); }
-.series-games li.ifn { opacity: 0.75; }
+.series-team.lose, .series-team.lose .team-cell { color: var(--muted); }
+.series-status { font-weight: 700; font-size: 0.88rem; }
+.series .meta { font-size: 0.78rem; }
+.series-detail h3 { margin: 0 0 8px; font-size: 1.15rem; }
+.series-detail { max-width: 920px; }
