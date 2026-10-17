@@ -1,0 +1,16 @@
+{
+  "title": "파워랭킹",
+  "sample": true,
+  "updated": "2026-10-17",
+  "columns": [
+    { "key": "rank", "label": "순위", "type": "number" },
+    { "key": "team", "label": "팀", "type": "text" },
+    { "key": "prev", "label": "지난주", "type": "number" },
+    { "key": "record", "label": "전적", "type": "text" }
+  ],
+  "rows": [
+    { "rank": 1, "team": "샘플 팀 1", "prev": 2, "record": "00승 00패" },
+    { "rank": 2, "team": "샘플 팀 2", "prev": 1, "record": "00승 00패" },
+    { "rank": 3, "team": "샘플 팀 3", "prev": 3, "record": "00승 00패" }
+  ]
+}

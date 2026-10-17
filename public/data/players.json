@@ -1,0 +1,18 @@
+{
+  "title": "선수 스탯",
+  "sample": true,
+  "updated": "2026-10-17",
+  "columns": [
+    { "key": "name", "label": "선수", "type": "text" },
+    { "key": "team", "label": "팀", "type": "text" },
+    { "key": "pos", "label": "포지션", "type": "text" },
+    { "key": "avg", "label": "타율", "type": "number", "digits": 3 },
+    { "key": "hr", "label": "홈런", "type": "number" },
+    { "key": "ops", "label": "OPS", "type": "number", "digits": 3 }
+  ],
+  "rows": [
+    { "name": "샘플 선수 A", "team": "샘플 팀 1", "pos": "CF", "avg": 0.300, "hr": 20, "ops": 0.850 },
+    { "name": "샘플 선수 B", "team": "샘플 팀 2", "pos": "SS", "avg": 0.280, "hr": 15, "ops": 0.780 },
+    { "name": "샘플 선수 C", "team": "샘플 팀 3", "pos": "1B", "avg": 0.260, "hr": 30, "ops": 0.870 }
+  ]
+}

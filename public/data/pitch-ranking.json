@@ -1,0 +1,17 @@
+{
+  "title": "구종 순위",
+  "sample": true,
+  "updated": "2026-10-17",
+  "columns": [
+    { "key": "rank", "label": "순위", "type": "number" },
+    { "key": "pitcher", "label": "투수", "type": "text" },
+    { "key": "pitch", "label": "구종", "type": "text" },
+    { "key": "velo", "label": "평균 구속(km/h)", "type": "number", "digits": 1 },
+    { "key": "whiff", "label": "헛스윙률(%)", "type": "number", "digits": 1 }
+  ],
+  "rows": [
+    { "rank": 1, "pitcher": "샘플 투수 A", "pitch": "슬라이더", "velo": 140.0, "whiff": 40.0 },
+    { "rank": 2, "pitcher": "샘플 투수 B", "pitch": "체인지업", "velo": 135.0, "whiff": 35.0 },
+    { "rank": 3, "pitcher": "샘플 투수 C", "pitch": "커브", "velo": 125.0, "whiff": 30.0 }
+  ]
+}
