@@ -15,6 +15,7 @@
 - `public/*.html` : 페이지. `<body data-page="...">` 값으로 `pages.js`가 화면을 그린다
   - `index`(home), `standings`, `teams`, `team`(?id=팀ID), `player`(?id=선수ID), `hitters`·`pitchers`·`pitches`(table), `about`
   - `players.html`, `power.html` 은 예전 주소를 새 페이지로 보내는 이동용 페이지
+- `public/assets/css/style.css` : 디자인. 맨 위 색 토큰이 야구장 색(잔디 초록, 내야 흙, 분필 크림, 전광판 남색)이며 밝은 화면은 낮 경기, 어두운 화면은 야간 경기 느낌이다. 새 색은 토큰으로만 추가하고 본문 글자 대비 4.5:1 이상을 지킨다
 - `public/assets/js/common.js` : 데이터 불러오기, 값 표시, 팀 배지, 백분위 색 등 공통 도구
 - `public/assets/js/table.js` : 정렬·검색·필터·보기(열 묶음)·열 선택이 되는 표 (`createTable`)
 - `public/assets/js/pages.js` : 페이지별 화면

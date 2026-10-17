@@ -68,7 +68,9 @@ const LOGO_BASE = "https://www.mlbstatic.com/team-logos";
 const HEADSHOT_BASE = "https://img.mlbstatic.com/mlb-photos/image/upload/d_people:generic:headshot:67:current.png";
 
 export const logoUrl = (teamId, variant = "team-cap-on-light") => `${LOGO_BASE}/${variant}/${teamId}.svg`;
-export const headshotUrl = (playerId, width = 120) => `${HEADSHOT_BASE}/w_${width},q_auto:good/v1/people/${playerId}/headshot/67/current`;
+// 얼굴을 찾아 정사각형으로 자른다(c_thumb, g_face). 원형 아이콘 가운데에 얼굴 전체가 들어온다.
+export const headshotUrl = (playerId, size = 120) =>
+  `${HEADSHOT_BASE}/c_thumb,g_face,z_0.7,w_${size},h_${size},q_auto:good/v1/people/${playerId}/headshot/67/current`;
 
 function colorBadge(team, size) {
   return el("span", { class: `badge ${size}`.trim(), style: { background: team.color, color: team.text }, title: team.name }, team.abbr);
