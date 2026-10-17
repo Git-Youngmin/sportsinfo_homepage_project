@@ -226,15 +226,26 @@ a.team-cell:hover .team-name { text-decoration: underline; }
 .chip.ok { background: var(--accent-soft); color: var(--accent); }
 .clinch {
   display: inline-block;
-  margin-left: 6px;
+  margin-left: 4px;
+  padding: 0 6px;
   font-size: 0.7rem;
   font-weight: 700;
-  color: var(--muted);
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  padding: 0 4px;
+  line-height: 1.5;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+  vertical-align: middle;
   cursor: help;
 }
+.clinch.c-z { background: var(--gold); color: #2b1d05; }
+.clinch.c-y { background: var(--turf-2); color: #ffffff; }
+.clinch.c-x { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.clinch.c-w { background: transparent; color: var(--accent); border-color: var(--accent); }
+.clinch.c-e { background: var(--surface-2); color: var(--muted); border-color: var(--line); }
+.team-line { display: inline-flex; align-items: center; gap: 0; white-space: nowrap; }
+.team-line .clinch { vertical-align: baseline; }
+.legend .clinch { margin-left: 0; margin-right: 2px; }
+.legend { line-height: 2; }
 
 /* ---------- 표 도구 */
 .toolbar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; margin-bottom: 10px; }
@@ -427,7 +438,8 @@ th[aria-sort="descending"] button.sort::after { content: " ▼"; font-size: 0.7e
 .divisions { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); }
 table.standings th { font-size: 0.78rem; color: var(--muted); font-weight: 600; }
 table.standings { font-size: 0.85rem; }
-table.standings td, table.standings th { padding: 7px 6px; }
+table.standings td, table.standings th { padding: 7px 5px; }
+table.standings td:first-child { white-space: nowrap; }
 .diff { display: inline-flex; align-items: center; gap: 6px; }
 .diff-track { position: relative; width: 40px; height: 8px; background: var(--surface-2); border-radius: 4px; }
 .diff-fill { position: absolute; top: 0; bottom: 0; border-radius: 4px; }

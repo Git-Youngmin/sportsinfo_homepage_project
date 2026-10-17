@@ -8,13 +8,15 @@ const columnOf = (data, key) => data.columns.find((col) => col.key === key);
 const fmt = (data, key, row) => formatValue(columnOf(data, key), row[key]);
 const signed = (n) => (n > 0 ? `+${n}` : String(n));
 
-const CLINCH = {
-  z: "리그 최고 승률 확정",
-  y: "지구 우승 확정",
-  x: "포스트시즌 진출 확정",
-  w: "와일드카드 확정",
-  e: "포스트시즌 탈락",
+// MLB 순위표의 확정 표시(알파벳)를 알아보기 쉬운 한국어 표시로 바꾼다.
+const CLINCH_INFO = {
+  z: { short: "최고 승률", full: "리그 최고 승률 확정", legend: "소속 리그에서 승률 1위 확정" },
+  y: { short: "지구 우승", full: "지구 우승 확정", legend: "지구 1위 확정" },
+  x: { short: "PS 진출", full: "포스트시즌 진출 확정", legend: "포스트시즌 진출 확정" },
+  w: { short: "와일드카드", full: "와일드카드로 포스트시즌 진출 확정", legend: "와일드카드로 포스트시즌 진출 확정" },
+  e: { short: "탈락", full: "포스트시즌 진출 탈락", legend: "포스트시즌 진출 불가 확정" },
 };
+const CLINCH = Object.fromEntries(Object.entries(CLINCH_INFO).map(([key, info]) => [key, info.full]));
 
 // ---------------------------------------------------------------- 공통 조각
 
@@ -35,8 +37,13 @@ function changeTag(change) {
     : el("span", { class: "change down", title: `${-change}계단 하락` }, `▼${-change}`);
 }
 
+function clinchPill(key) {
+  const info = CLINCH_INFO[key];
+  return info ? el("span", { class: `clinch c-${key}`, title: info.full }, info.short) : null;
+}
+
 function clinchTag(team) {
-  return team.clinch ? el("span", { class: "clinch", title: CLINCH[team.clinch] || "" }, team.clinch) : null;
+  return team.clinch ? clinchPill(team.clinch) : null;
 }
 
 function diffBar(diff, maxAbs) {
@@ -268,7 +275,7 @@ function divisionView(view, data) {
                     el(
                       "tr",
                       {},
-                      el("td", {}, teamBadge(team, { name: "short", link: true }), clinchTag(team)),
+                      el("td", {}, el("span", { class: "team-line" }, teamBadge(team, { name: "short", link: true }), clinchTag(team))),
                       el("td", { class: "num" }, team.w),
                       el("td", { class: "num" }, team.l),
                       el("td", { class: "num" }, formatValue({ type: "rate" }, team.pct)),
@@ -284,7 +291,12 @@ function divisionView(view, data) {
         )
       )
     ),
-    el("p", { class: "meta note" }, Object.entries(CLINCH).map(([key, label]) => `${key}: ${label}`).join(" · "))
+    el(
+      "p",
+      { class: "meta note legend" },
+      ...["z", "y", "w", "x", "e"].flatMap((key, i) => [i ? "   " : null, clinchPill(key), ` ${CLINCH_INFO[key].legend}`]),
+      "  (해당하는 팀에만 표시됩니다. 표시에 마우스를 올리면 설명이 나옵니다.)"
+    )
   );
 }
 
