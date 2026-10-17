@@ -1,40 +1,48 @@
 # StatsLab
 
-한국어 MLB 스탯 사이트. 구종 순위, 파워랭킹, 선수 스탯을 보여준다. 이후 NBA로 확장 예정.
+한국어 MLB 스탯 사이트. 순위, 팀, 타자, 투수, 구종 기록을 사용자가 원하는 기준으로 골라 보게 한다. 이후 NBA로 확장 예정.
 개발자는 비개발자이며 대화로 페이지를 만들고 고친다. 설명은 쉬운 한국어로, 한 번에 한 단계씩 진행하고 끝에 다음 단계를 한 줄로 제안한다.
 
 ## 확정된 결정
-- 구축 방식: 순수 HTML + CSS + JS + JSON. 빌드 단계 없음 (`docs/DECISIONS.md` 참고)
-- 호스팅: Cloudflare Pages. 배포 폴더는 `public/`, 빌드 명령 없음
+- 구축 방식: 순수 HTML + CSS + JS(ES 모듈) + JSON. 빌드 단계 없음 (`docs/DECISIONS.md` 참고)
+- 호스팅: Cloudflare Pages. 배포 폴더는 `public/`, 빌드 명령 없음. 테스트 주소 `https://sportsinfo-homepage-project.pages.dev`
 - 데이터 갱신: 하루 1회. 실시간 기능은 초기 범위 밖
 - 이름: StatsLab. 도메인은 미정 (`.io` 또는 `.net` 후보)
 - 운영: **무료·비수익**으로 시작한다. 데이터는 MLB Stats API와 Baseball Savant를 쓴다. 이 데이터는 MLB Advanced Media 소유이며 고지문상 개인·비상업 이용만 허용되므로, 수익화 전에는 허가를 받거나 라이선스 API로 교체해야 한다 (`docs/DATA_SOURCES.md`)
+- 이미지: 공식 팀 로고와 선수 사진은 쓰지 않는다. 팀은 대표색 배지(약어), 선수는 머리글자 아이콘으로 표시한다. (상표·저작권 문제, 사용자 결정 전까지 유지)
 
 ## 구조
-- `public/` : 배포되는 사이트 전체. 페이지는 `*.html`
-- `public/data/*.json` : 표 데이터. `columns`와 `rows`로 구성되며 `app.js`가 표로 그린다. `note`가 있으면 표 아래에 표시한다
-- `public/assets/` : CSS, JS
+- `public/*.html` : 페이지. `<body data-page="...">` 값으로 `pages.js`가 화면을 그린다
+  - `index`(home), `standings`, `teams`, `team`(?id=팀ID), `player`(?id=선수ID), `hitters`·`pitchers`·`pitches`(table), `about`
+  - `players.html`, `power.html` 은 예전 주소를 새 페이지로 보내는 이동용 페이지
+- `public/assets/js/common.js` : 데이터 불러오기, 값 표시, 팀 배지, 백분위 색 등 공통 도구
+- `public/assets/js/table.js` : 정렬·검색·필터·보기(열 묶음)·열 선택이 되는 표 (`createTable`)
+- `public/assets/js/pages.js` : 페이지별 화면
+- `public/data/` : `teams.json`(팀·순위), `team-stats.json`, `hitters.json`, `pitchers.json`, `arsenal.json`(구종), `meta.json`
+  - 표 JSON은 `columns`, `rows`, `filters`, `presets`, `defaultSort`, `note`로 구성된다
+  - 열 `type`: text, number, rate(.316 형식), ip(이닝), signed, player, team. `heat`: high/low면 백분위 색을 칠한다
 - `scripts/fetch_data.py` : 데이터를 받아 `public/data/*.json`을 만든다. 표준 라이브러리만 사용한다
 - `docs/` : 결정 기록과 조사 메모
 
 ## 규칙
-- 새 표는 `data/` 에 JSON을 만들고 HTML에 `<div data-table="data/파일.json"></div>` 를 두는 것으로 추가한다.
-- `sample: true` 데이터는 가짜다. 실제 기록처럼 보이게 하지 않는다. 지금은 모두 실제 수집 데이터다.
+- 새 표 페이지는 `data/`에 표 JSON을 만들고 HTML에 `<div data-table="data/파일.json"></div>`를 둔다. 주소의 `?team=147&sort=hr&view=파워` 같은 값으로 처음 상태를 정할 수 있다.
 - 확인하지 못한 통계나 사실은 지어내지 않는다. 모르면 추정이라고 적는다.
 - 모든 페이지 하단에 "참고용이며 베팅을 권유하지 않음", "MLB와 제휴 없음", 데이터 출처 문구를 유지한다.
 - 사이트 이름이나 도메인에 MLB, Savant 같은 상표를 직접 쓰지 않는다.
 - **광고, 후원, 유료 기능을 붙이지 않는다.** 데이터 권리를 정리하기 전까지 유지한다.
-- MLB 서버 호출은 `scripts/fetch_data.py`를 하루 1회 실행할 때만 한다. 방문자 요청마다 호출하지 않는다.
-- 원본 전체를 올리지 않고 상위 일부(선수 50명, 구종 100개)만 가공해 싣는다. 중지 요청을 받으면 즉시 수집을 멈추고 사용자에게 알린다.
+- MLB 서버 호출은 `scripts/fetch_data.py`를 하루 1회 실행할 때만 한다(요청 사이 1초 이상). 방문자 요청마다 호출하지 않는다.
+- 원본 전체를 올리지 않는다. 200타석 이상 타자, 40이닝 이상 투수, 그 투수의 50구 이상 구종의 시즌 합계만 가공해 싣는다. 중지 요청을 받으면 즉시 수집을 멈추고 사용자에게 알린다.
+- 파워랭킹과 백분위는 자체 계산이며 화면에 그렇게 밝힌다.
 - 구조나 규칙을 바꾸기 전에는 사용자 동의를 받는다.
-- 헤더·푸터는 각 HTML에 복사되어 있다. 메뉴나 푸터 문구를 바꾸면 모든 HTML을 함께 고친다.
+- 헤더·푸터는 각 HTML에 복사되어 있다. 메뉴나 푸터 문구를 바꾸면 모든 HTML(이동용 페이지 제외)을 함께 고친다.
 - 작업 후에는 커밋하고 지정된 브랜치로 푸시한다. 세션이 끝나면 푸시하지 않은 작업은 사라진다.
-- 큰 변경 후에는 로컬 서버(`python3 -m http.server -d public`)를 띄우고 스크린샷으로 확인한다.
+- 큰 변경 후에는 로컬 서버(`python3 -m http.server -d public`)를 띄우고 데스크톱·모바일 스크린샷으로 확인한다.
 
 ## 아직 정해지지 않은 것
 - 도메인
 - 데이터 자동 갱신 방식 (GitHub Actions 하루 1회 등)
 - 한국어 선수 이름 표기 (현재는 영문 이름)
+- 공식 로고·선수 사진 사용 여부
 - 카드 시세(PSA 등) 연동 여부. PSA 공식 API는 일 100회 제한이라 결과를 저장해 재사용해야 한다.
 - 수익화 시점의 데이터 라이선스 방식
 - 수익 배분과 명의

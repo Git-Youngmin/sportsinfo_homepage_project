@@ -1,14 +1,14 @@
 """MLB 데이터를 받아 public/data/*.json 으로 저장한다. (하루 1회 실행 전제)
 
 출처
-- 선수 스탯, 팀 순위: MLB Stats API (statsapi.mlb.com)
-- 구종 순위: Baseball Savant 구종 리더보드 CSV
+- 팀 순위, 팀 기록, 선수 시즌 기록: MLB Stats API (statsapi.mlb.com)
+- 기대 기록, 타구 품질, 스프린트 속도, 구종 기록: Baseball Savant 리더보드 CSV
 
 주의
 - 데이터 권리는 MLB Advanced Media에 있다. 무료·비수익 운영 전제이며, 광고 등 수익을 붙이기 전에
   허가를 받거나 라이선스 API로 교체해야 한다. (docs/DATA_SOURCES.md 참고)
 - 방문자 요청마다 호출하지 않는다. 이 스크립트가 받은 결과를 정적 파일로 저장해 제공한다.
-- 원본 전체를 그대로 싣지 않고 상위 일부만 가공해 저장한다.
+- 원본 전체를 싣지 않는다. 일정 기준(타석, 이닝, 투구 수) 이상인 선수의 시즌 합계만 가공해 저장한다.
 
 사용법
     python3 scripts/fetch_data.py            # 올해 시즌
@@ -28,50 +28,65 @@ from datetime import date, timedelta
 from pathlib import Path
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "public" / "data"
-USER_AGENT = "StatsLab/0.1 (once-a-day batch, non-commercial)"
+USER_AGENT = "StatsLab/0.2 (once-a-day batch, non-commercial)"
 
 STATS_API = "https://statsapi.mlb.com/api/v1"
-SAVANT_ARSENAL = "https://baseballsavant.mlb.com/leaderboard/pitch-arsenal-stats"
+SAVANT = "https://baseballsavant.mlb.com/leaderboard"
 
-PLAYER_LIMIT = 50
-PITCH_LIMIT = 100
-MIN_PITCHES = 200  # 구종별 최소 투구 수. 표본이 너무 작은 구종을 순위에서 뺀다.
+MIN_PA = 200  # 타자 집계 기준 타석
+MIN_IP = 40  # 투수 집계 기준 이닝
+MIN_ARSENAL_PITCHES = 50  # 구종 집계 기준 투구 수
+REQUEST_GAP = 1.0  # 요청 사이 최소 간격(초)
 
-# id: (약어, 한국어 이름)
+MPH_TO_KMH = 1.609344
+FT_TO_M = 0.3048
+
+# id: (약어, 한국어 이름, 짧은 이름, 배지 배경색, 배지 글자색)
+# 배지 색은 팀 대표색을 참고해 고른 근사값이다. 공식 로고·상표 이미지는 쓰지 않는다.
 TEAMS = {
-    108: ("LAA", "LA 에인절스"),
-    109: ("AZ", "애리조나 다이아몬드백스"),
-    110: ("BAL", "볼티모어 오리올스"),
-    111: ("BOS", "보스턴 레드삭스"),
-    112: ("CHC", "시카고 컵스"),
-    113: ("CIN", "신시내티 레즈"),
-    114: ("CLE", "클리블랜드 가디언스"),
-    115: ("COL", "콜로라도 로키스"),
-    116: ("DET", "디트로이트 타이거스"),
-    117: ("HOU", "휴스턴 애스트로스"),
-    118: ("KC", "캔자스시티 로열스"),
-    119: ("LAD", "LA 다저스"),
-    120: ("WSH", "워싱턴 내셔널스"),
-    121: ("NYM", "뉴욕 메츠"),
-    133: ("ATH", "애슬레틱스"),
-    134: ("PIT", "피츠버그 파이리츠"),
-    135: ("SD", "샌디에이고 파드리스"),
-    136: ("SEA", "시애틀 매리너스"),
-    137: ("SF", "샌프란시스코 자이언츠"),
-    138: ("STL", "세인트루이스 카디널스"),
-    139: ("TB", "탬파베이 레이스"),
-    140: ("TEX", "텍사스 레인저스"),
-    141: ("TOR", "토론토 블루제이스"),
-    142: ("MIN", "미네소타 트윈스"),
-    143: ("PHI", "필라델피아 필리스"),
-    144: ("ATL", "애틀랜타 브레이브스"),
-    145: ("CWS", "시카고 화이트삭스"),
-    146: ("MIA", "마이애미 말린스"),
-    147: ("NYY", "뉴욕 양키스"),
-    158: ("MIL", "밀워키 브루어스"),
+    108: ("LAA", "LA 에인절스", "에인절스", "#BA0021", "#FFFFFF"),
+    109: ("AZ", "애리조나 다이아몬드백스", "다이아몬드백스", "#A71930", "#FFFFFF"),
+    110: ("BAL", "볼티모어 오리올스", "오리올스", "#DF4601", "#FFFFFF"),
+    111: ("BOS", "보스턴 레드삭스", "레드삭스", "#BD3039", "#FFFFFF"),
+    112: ("CHC", "시카고 컵스", "컵스", "#0E3386", "#FFFFFF"),
+    113: ("CIN", "신시내티 레즈", "레즈", "#C6011F", "#FFFFFF"),
+    114: ("CLE", "클리블랜드 가디언스", "가디언스", "#00385D", "#FFFFFF"),
+    115: ("COL", "콜로라도 로키스", "로키스", "#333366", "#FFFFFF"),
+    116: ("DET", "디트로이트 타이거스", "타이거스", "#0C2340", "#FFFFFF"),
+    117: ("HOU", "휴스턴 애스트로스", "애스트로스", "#002D62", "#FFFFFF"),
+    118: ("KC", "캔자스시티 로열스", "로열스", "#004687", "#FFFFFF"),
+    119: ("LAD", "LA 다저스", "다저스", "#005A9C", "#FFFFFF"),
+    120: ("WSH", "워싱턴 내셔널스", "내셔널스", "#AB0003", "#FFFFFF"),
+    121: ("NYM", "뉴욕 메츠", "메츠", "#002D72", "#FFFFFF"),
+    133: ("ATH", "애슬레틱스", "애슬레틱스", "#003831", "#FFFFFF"),
+    134: ("PIT", "피츠버그 파이리츠", "파이리츠", "#27251F", "#FDB827"),
+    135: ("SD", "샌디에이고 파드리스", "파드리스", "#2F241D", "#FFC425"),
+    136: ("SEA", "시애틀 매리너스", "매리너스", "#0C2C56", "#FFFFFF"),
+    137: ("SF", "샌프란시스코 자이언츠", "자이언츠", "#FD5A1E", "#27251F"),
+    138: ("STL", "세인트루이스 카디널스", "카디널스", "#C41E3A", "#FFFFFF"),
+    139: ("TB", "탬파베이 레이스", "레이스", "#092C5C", "#FFFFFF"),
+    140: ("TEX", "텍사스 레인저스", "레인저스", "#003278", "#FFFFFF"),
+    141: ("TOR", "토론토 블루제이스", "블루제이스", "#134A8E", "#FFFFFF"),
+    142: ("MIN", "미네소타 트윈스", "트윈스", "#002B5C", "#FFFFFF"),
+    143: ("PHI", "필라델피아 필리스", "필리스", "#E81828", "#FFFFFF"),
+    144: ("ATL", "애틀랜타 브레이브스", "브레이브스", "#CE1141", "#FFFFFF"),
+    145: ("CWS", "시카고 화이트삭스", "화이트삭스", "#27251F", "#FFFFFF"),
+    146: ("MIA", "마이애미 말린스", "말린스", "#00A3E0", "#0B1F2A"),
+    147: ("NYY", "뉴욕 양키스", "양키스", "#0C2340", "#FFFFFF"),
+    158: ("MIL", "밀워키 브루어스", "브루어스", "#12284B", "#FFC52F"),
 }
-TEAM_KO_BY_ABBR = {abbr: ko for abbr, ko in TEAMS.values()}
-TEAM_KO_BY_ABBR["OAK"] = TEAM_KO_BY_ABBR["ATH"]
+
+LEAGUES = {103: "AL", 104: "NL"}
+# 표시 순서대로
+DIVISIONS = {
+    201: "AL 동부",
+    202: "AL 중부",
+    200: "AL 서부",
+    204: "NL 동부",
+    205: "NL 중부",
+    203: "NL 서부",
+}
+DIVISION_ORDER = {division_id: index for index, division_id in enumerate(DIVISIONS)}
 
 PITCH_KO = {
     "4-Seam Fastball": "포심",
@@ -79,29 +94,53 @@ PITCH_KO = {
     "Cutter": "커터",
     "Slider": "슬라이더",
     "Sweeper": "스위퍼",
+    "Slurve": "슬러브",
     "Curveball": "커브",
     "Knuckle Curve": "너클 커브",
-    "Slurve": "슬러브",
+    "Slow Curve": "슬로 커브",
     "Changeup": "체인지업",
     "Split-Finger": "스플리터",
     "Forkball": "포크볼",
-    "Knuckleball": "너클볼",
     "Screwball": "스크루볼",
+    "Knuckleball": "너클볼",
     "Eephus": "이퓨스",
-    "Slow Curve": "슬로 커브",
 }
+# Savant 구종 코드 → 평균 구속 CSV의 열 접두사
+PITCH_SPEED_KEY = {
+    "FF": "ff",
+    "SI": "si",
+    "FC": "fc",
+    "SL": "sl",
+    "CH": "ch",
+    "CU": "cu",
+    "FS": "fs",
+    "KN": "kn",
+    "ST": "st",
+    "SV": "sv",
+}
+
+_last_request = 0.0
+
+
+# ---------------------------------------------------------------- 요청 도구
 
 
 def http_get(url: str, retries: int = 2) -> str:
+    global _last_request
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     for attempt in range(retries + 1):
+        wait = REQUEST_GAP - (time.monotonic() - _last_request)
+        if wait > 0:
+            time.sleep(wait)
         try:
-            with urllib.request.urlopen(request, timeout=60) as response:
+            with urllib.request.urlopen(request, timeout=90) as response:
                 return response.read().decode("utf-8-sig")
         except (urllib.error.URLError, TimeoutError) as error:
             if attempt == retries:
                 raise RuntimeError(f"요청 실패: {url} ({error})") from error
             time.sleep(2 ** (attempt + 1))
+        finally:
+            _last_request = time.monotonic()
     raise AssertionError("unreachable")
 
 
@@ -109,112 +148,86 @@ def get_json(path: str, **params) -> dict:
     return json.loads(http_get(f"{STATS_API}/{path}?{urllib.parse.urlencode(params)}"))
 
 
-def to_float(value, default=0.0) -> float:
+def savant_csv(board: str, id_key: str = "player_id", **params) -> dict[int, dict]:
+    """Savant 리더보드 CSV를 받아 선수 id로 묶는다."""
+    text = http_get(f"{SAVANT}/{board}?{urllib.parse.urlencode({**params, 'csv': 'true'})}")
+    rows = list(csv.DictReader(io.StringIO(text)))
+    if not rows:
+        raise RuntimeError(f"Savant {board} 데이터가 비어 있습니다.")
+    return {int(row[id_key]): row for row in rows}
+
+
+def savant_rows(board: str, **params) -> list[dict]:
+    text = http_get(f"{SAVANT}/{board}?{urllib.parse.urlencode({**params, 'csv': 'true'})}")
+    rows = list(csv.DictReader(io.StringIO(text)))
+    if not rows:
+        raise RuntimeError(f"Savant {board} 데이터가 비어 있습니다.")
+    return rows
+
+
+# ---------------------------------------------------------------- 값 변환
+
+
+def num(value, digits=None):
+    if value is None or value == "":
+        return None
     try:
-        return float(value)
+        number = float(value)
     except (TypeError, ValueError):
-        return default
+        return None
+    return round(number, digits) if digits is not None else number
 
 
-def team_ko(team_id: int, fallback: str = "") -> str:
-    entry = TEAMS.get(team_id)
-    return entry[1] if entry else fallback
+def ratio(part, whole, digits=1):
+    if not whole or part is None:
+        return None
+    return round(part / whole * 100, digits)
 
 
-def fetch_players(season: int) -> dict:
-    data = get_json(
-        "stats",
-        stats="season",
-        group="hitting",
-        playerPool="qualified",
-        season=season,
-        sportId=1,
-        limit=PLAYER_LIMIT,
-        sortStat="onBasePlusSlugging",
-        order="desc",
-    )
-    splits = data["stats"][0]["splits"]
-    rows = []
-    for split in splits:
-        stat = split["stat"]
-        team = split.get("team", {})
-        rows.append(
-            {
-                "name": split["player"]["fullName"],
-                "team": team_ko(team.get("id"), team.get("name", "")),
-                "pos": split.get("position", {}).get("abbreviation", ""),
-                "avg": to_float(stat.get("avg")),
-                "hr": stat.get("homeRuns"),
-                "rbi": stat.get("rbi"),
-                "ops": to_float(stat.get("ops")),
-            }
-        )
-    return {
-        "title": "선수 스탯",
-        "season": season,
-        "note": f"{season} 시즌 규정 타석 충족 타자 중 OPS 상위 {len(rows)}명. 출처: MLB Stats API.",
-        "columns": [
-            {"key": "name", "label": "선수", "type": "text"},
-            {"key": "team", "label": "팀", "type": "text"},
-            {"key": "pos", "label": "포지션", "type": "text"},
-            {"key": "avg", "label": "타율", "type": "number", "digits": 3},
-            {"key": "hr", "label": "홈런", "type": "number"},
-            {"key": "rbi", "label": "타점", "type": "number"},
-            {"key": "ops", "label": "OPS", "type": "number", "digits": 3},
-        ],
-        "rows": rows,
-    }
+def kmh(mph):
+    value = num(mph)
+    return round(value * MPH_TO_KMH, 1) if value is not None else None
 
 
-def fetch_pitch_ranking(season: int) -> dict:
-    params = {
-        "type": "pitcher",
-        "pitchType": "",
-        "year": season,
-        "team": "",
-        "min": MIN_PITCHES,
-        "csv": "true",
-    }
-    text = http_get(f"{SAVANT_ARSENAL}?{urllib.parse.urlencode(params)}")
-    records = list(csv.DictReader(io.StringIO(text)))
-    if not records:
-        raise RuntimeError("구종 데이터가 비어 있습니다.")
+def innings(value) -> float:
+    """'180.1' 같은 이닝 표기(3분의 1 단위)를 실수로 바꾼다."""
+    whole, _, thirds = str(value).partition(".")
+    try:
+        return int(whole) + int(thirds or 0) / 3
+    except ValueError:
+        return 0.0
 
-    records.sort(key=lambda r: to_float(r["run_value_per_100"]), reverse=True)
-    rows = []
-    for rank, record in enumerate(records[:PITCH_LIMIT], start=1):
-        last, _, first = record["last_name, first_name"].partition(", ")
-        rows.append(
-            {
-                "rank": rank,
-                "pitcher": f"{first} {last}".strip(),
-                "team": TEAM_KO_BY_ABBR.get(record["team_name_alt"], record["team_name_alt"]),
-                "pitch": PITCH_KO.get(record["pitch_name"], record["pitch_name"]),
-                "pitches": int(to_float(record["pitches"])),
-                "usage": to_float(record["pitch_usage"]),
-                "whiff": to_float(record["whiff_percent"]),
-                "rv100": to_float(record["run_value_per_100"]),
-            }
-        )
-    return {
-        "title": "구종 순위",
-        "season": season,
-        "note": (
-            f"{season} 시즌 구종별 100구당 런 밸류 상위 {len(rows)}개 (구종별 {MIN_PITCHES}구 이상). "
-            "런 밸류가 클수록 투수에게 유리합니다. 출처: Baseball Savant."
-        ),
-        "columns": [
-            {"key": "rank", "label": "순위", "type": "number"},
-            {"key": "pitcher", "label": "투수", "type": "text"},
-            {"key": "team", "label": "팀", "type": "text"},
-            {"key": "pitch", "label": "구종", "type": "text"},
-            {"key": "pitches", "label": "투구 수", "type": "number"},
-            {"key": "usage", "label": "사용률(%)", "type": "number", "digits": 1},
-            {"key": "whiff", "label": "헛스윙률(%)", "type": "number", "digits": 1},
-            {"key": "rv100", "label": "100구당 런 밸류", "type": "number", "digits": 1},
-        ],
-        "rows": rows,
-    }
+
+def league_of(split: dict) -> str:
+    return LEAGUES.get(split.get("league", {}).get("id"), "")
+
+
+# ---------------------------------------------------------------- 열 정의
+
+
+def col(key, label, kind="number", digits=None, desc=None, heat=None, sticky=False):
+    spec = {"key": key, "label": label, "type": kind}
+    if digits is not None:
+        spec["digits"] = digits
+    if desc:
+        spec["desc"] = desc
+    if heat:
+        spec["heat"] = heat
+    if sticky:
+        spec["sticky"] = True
+    return spec
+
+
+LEAGUE_FILTER = {
+    "key": "league",
+    "label": "리그",
+    "options": [["AL", "아메리칸리그"], ["NL", "내셔널리그"]],
+    "all": "전체 리그",
+}
+TEAM_FILTER = {"key": "team_id", "label": "팀", "type": "team"}
+
+
+# ---------------------------------------------------------------- 팀
 
 
 def standings(season: int, on: date | None = None) -> list[dict]:
@@ -222,114 +235,532 @@ def standings(season: int, on: date | None = None) -> list[dict]:
     if on:
         params["date"] = on.isoformat()
     data = get_json("standings", **params)
-    return [team for record in data["records"] for team in record["teamRecords"]]
+    teams = []
+    for record in data["records"]:
+        for team in record["teamRecords"]:
+            team["_division"] = record["division"]["id"]
+            team["_league"] = record["league"]["id"]
+            teams.append(team)
+    return teams
 
 
-def power_scores(teams: list[dict]) -> dict[int, dict]:
-    """승률과 피타고리안 승률의 평균을 점수로 쓴다. (StatsLab 자체 산출, MLB 공식 순위가 아님)"""
-    scored = {}
+def team_season_stats(season: int, group: str) -> dict[int, dict]:
+    data = get_json("teams/stats", stats="season", group=group, season=season, sportId=1)
+    return {split["team"]["id"]: split["stat"] for split in data["stats"][0]["splits"]}
+
+
+def pythagorean(scored: int, allowed: int) -> float:
+    denominator = scored**1.83 + allowed**1.83
+    return scored**1.83 / denominator if denominator else 0.0
+
+
+def power_order(teams: list[dict]) -> tuple[list[int], dict[int, float], int]:
+    """승률과 피타고리안 승률의 평균으로 순위를 매긴다. (StatsLab 자체 산출)"""
+    scores = {}
+    total_games = 0
     for team in teams:
-        wins, losses = team["wins"], team["losses"]
-        scored_runs, allowed_runs = team["runsScored"], team["runsAllowed"]
-        games = wins + losses
-        win_pct = wins / games if games else 0.0
-        denominator = scored_runs**1.83 + allowed_runs**1.83
-        pythagorean = scored_runs**1.83 / denominator if denominator else 0.0
-        scored[team["team"]["id"]] = {
-            "team": team,
-            "score": (win_pct + pythagorean) / 2 * 100,
-            "games": games,
-        }
-    return scored
+        games = team["wins"] + team["losses"]
+        total_games += games
+        win_pct = team["wins"] / games if games else 0.0
+        scores[team["team"]["id"]] = (win_pct + pythagorean(team["runsScored"], team["runsAllowed"])) / 2 * 100
+    order = sorted(scores, key=lambda team_id: scores[team_id], reverse=True)
+    return order, scores, total_games
 
 
-def ranked_ids(scored: dict[int, dict]) -> list[int]:
-    return sorted(scored, key=lambda team_id: scored[team_id]["score"], reverse=True)
+def record_split(team: dict, kind: str) -> str:
+    for split in team.get("records", {}).get("splitRecords", []):
+        if split["type"] == kind:
+            return f"{split['wins']}-{split['losses']}"
+    return ""
 
 
-def fetch_power_ranking(season: int) -> dict:
-    current = power_scores(standings(season))
-    previous = power_scores(standings(season, date.today() - timedelta(days=7)))
-    current_order = ranked_ids(current)
-    previous_rank = {}
+def build_teams(season: int) -> tuple[list[dict], dict[int, int]]:
+    current = standings(season)
+    previous = standings(season, date.today() - timedelta(days=7))
+    hitting = team_season_stats(season, "hitting")
+    pitching = team_season_stats(season, "pitching")
+
+    order, scores, games_now = power_order(current)
+    prev_order, _, games_before = power_order(previous)
     # 지난주와 경기 수가 같으면(비시즌 등) 변동을 계산하지 않는다.
-    if sum(t["games"] for t in current.values()) != sum(t["games"] for t in previous.values()):
-        previous_rank = {team_id: rank for rank, team_id in enumerate(ranked_ids(previous), start=1)}
+    prev_rank = {team_id: i for i, team_id in enumerate(prev_order, 1)} if games_now != games_before else {}
+    power_rank = {team_id: i for i, team_id in enumerate(order, 1)}
 
-    rows = []
-    for rank, team_id in enumerate(current_order, start=1):
-        info = current[team_id]
-        team = info["team"]
-        before = previous_rank.get(team_id)
-        if before is None or before == rank:
-            change = "-"
-        elif before > rank:
-            change = f"▲{before - rank}"
-        else:
-            change = f"▼{rank - before}"
-        rows.append(
+    teams, team_games = [], {}
+    for team in current:
+        team_id = team["team"]["id"]
+        abbr, name, short, color, text = TEAMS.get(team_id, ("?", team["team"]["name"], team["team"]["name"], "#555555", "#FFFFFF"))
+        games = team["wins"] + team["losses"]
+        team_games[team_id] = games
+        hit, pit = hitting.get(team_id, {}), pitching.get(team_id, {})
+        before = prev_rank.get(team_id)
+        teams.append(
             {
-                "rank": rank,
-                "team": team_ko(team_id, team["team"]["name"]),
-                "change": change,
-                "record": f"{team['wins']}승 {team['losses']}패",
+                "id": team_id,
+                "abbr": abbr,
+                "name": name,
+                "short": short,
+                "color": color,
+                "text": text,
+                "league": LEAGUES.get(team["_league"], ""),
+                "division": DIVISIONS.get(team["_division"], ""),
+                "division_order": DIVISION_ORDER.get(team["_division"], 9),
+                "w": team["wins"],
+                "l": team["losses"],
+                "g": games,
+                "pct": round(team["wins"] / games, 3) if games else None,
+                "gb": team.get("gamesBack", "-"),
+                "wcgb": team.get("wildCardGamesBack", "-"),
+                "div_rank": int(team.get("divisionRank", 0) or 0),
+                "league_rank": int(team.get("leagueRank", 0) or 0),
+                "clinch": team.get("clinchIndicator", ""),
+                "streak": team.get("streak", {}).get("streakCode", ""),
+                "home": record_split(team, "home"),
+                "away": record_split(team, "away"),
+                "last10": record_split(team, "lastTen"),
+                "rs": team["runsScored"],
+                "ra": team["runsAllowed"],
                 "diff": team["runDifferential"],
-                "score": round(info["score"], 1),
+                "pyth": round(pythagorean(team["runsScored"], team["runsAllowed"]), 3),
+                "power_score": round(scores[team_id], 1),
+                "power_rank": power_rank[team_id],
+                "power_change": (before - power_rank[team_id]) if before else None,
+                "avg": num(hit.get("avg"), 3),
+                "obp": num(hit.get("obp"), 3),
+                "slg": num(hit.get("slg"), 3),
+                "ops": num(hit.get("ops"), 3),
+                "hr": hit.get("homeRuns"),
+                "sb": hit.get("stolenBases"),
+                "era": num(pit.get("era"), 2),
+                "whip": num(pit.get("whip"), 2),
+                "so": pit.get("strikeOuts"),
+                "bb_allowed": pit.get("baseOnBalls"),
+                "hr_allowed": pit.get("homeRuns"),
+                "k9": num(pit.get("strikeoutsPer9Inn"), 2),
             }
         )
+    teams.sort(key=lambda t: (t["division_order"], t["div_rank"]))
+    return teams, team_games
+
+
+def team_stats_table(season: int, teams: list[dict]) -> dict:
+    hitting = ["team_id", "league", "g", "rs", "avg", "obp", "slg", "ops", "hr", "sb"]
+    pitching = ["team_id", "league", "g", "ra", "era", "whip", "so", "bb_allowed", "hr_allowed", "k9"]
     return {
-        "title": "파워랭킹",
+        "title": "팀 기록",
         "season": season,
-        "note": (
-            "StatsLab 자체 산출 순위입니다. 점수는 승률과 피타고리안 승률(득점·실점 기반)의 평균이며 "
-            "MLB 공식 파워랭킹이 아닙니다. 변동은 7일 전 순위 대비. 출처: MLB Stats API."
-        ),
-        "columns": [
-            {"key": "rank", "label": "순위", "type": "number"},
-            {"key": "team", "label": "팀", "type": "text"},
-            {"key": "change", "label": "변동", "type": "text"},
-            {"key": "record", "label": "전적", "type": "text"},
-            {"key": "diff", "label": "득실차", "type": "number"},
-            {"key": "score", "label": "점수", "type": "number", "digits": 1},
+        "unit": "팀",
+        "note": f"{season} 정규시즌 팀 기록. 출처: MLB Stats API.",
+        "defaultSort": {"key": "ops", "dir": -1},
+        "filters": [LEAGUE_FILTER],
+        "presets": [
+            {"name": "타격", "columns": hitting},
+            {"name": "투수", "columns": pitching},
         ],
+        "columns": [
+            col("team_id", "팀", "team", sticky=True),
+            col("league", "리그", "text"),
+            col("g", "경기"),
+            col("rs", "득점", heat="high"),
+            col("avg", "타율", "rate", heat="high"),
+            col("obp", "출루율", "rate", heat="high"),
+            col("slg", "장타율", "rate", heat="high"),
+            col("ops", "OPS", "rate", heat="high", desc="출루율 + 장타율"),
+            col("hr", "홈런", heat="high"),
+            col("sb", "도루", heat="high"),
+            col("ra", "실점", heat="low"),
+            col("era", "ERA", digits=2, heat="low", desc="평균자책점: 9이닝당 자책점"),
+            col("whip", "WHIP", digits=2, heat="low", desc="이닝당 출루 허용(볼넷 + 안타)"),
+            col("so", "탈삼진", heat="high"),
+            col("bb_allowed", "볼넷 허용", heat="low"),
+            col("hr_allowed", "피홈런", heat="low"),
+            col("k9", "K/9", digits=2, heat="high", desc="9이닝당 탈삼진"),
+        ],
+        "rows": [{key: team[key] for key in ["league", "g", "rs", "ra", "avg", "obp", "slg", "ops", "hr", "sb", "era", "whip", "so", "bb_allowed", "hr_allowed", "k9"]} | {"team_id": team["id"]} for team in teams],
+    }
+
+
+# ---------------------------------------------------------------- 타자
+
+
+def build_hitters(season: int, team_games: dict[int, int]) -> dict:
+    data = get_json("stats", stats="season", group="hitting", playerPool="ALL", season=season, sportId=1, limit=3000)
+    splits = [s for s in data["stats"][0]["splits"] if (s["stat"].get("plateAppearances") or 0) >= MIN_PA]
+    common = {"year": season, "position": "", "team": ""}
+    xstats = savant_csv("expected_statistics", type="batter", filterType="bip", min=100, **common)
+    batted = savant_csv("statcast", type="batter", min=100, **common)
+    sprint = savant_csv("sprint_speed", min=10, **common)
+
+    rows = []
+    for split in splits:
+        stat, player_id, team_id = split["stat"], split["player"]["id"], split["team"]["id"]
+        pa = stat["plateAppearances"]
+        x, b, s = xstats.get(player_id, {}), batted.get(player_id, {}), sprint.get(player_id, {})
+        avg, slg = num(stat.get("avg")), num(stat.get("slg"))
+        sprint_speed = num(s.get("sprint_speed"))
+        rows.append(
+            {
+                "id": player_id,
+                "name": split["player"]["fullName"],
+                "team_id": team_id,
+                "league": league_of(split),
+                "pos": split.get("position", {}).get("abbreviation", ""),
+                "age": stat.get("age"),
+                "qualified": pa >= 3.1 * team_games.get(team_id, 162),
+                "g": stat.get("gamesPlayed"),
+                "pa": pa,
+                "ab": stat.get("atBats"),
+                "r": stat.get("runs"),
+                "h": stat.get("hits"),
+                "d2": stat.get("doubles"),
+                "d3": stat.get("triples"),
+                "hr": stat.get("homeRuns"),
+                "rbi": stat.get("rbi"),
+                "sb": stat.get("stolenBases"),
+                "cs": stat.get("caughtStealing"),
+                "bb": stat.get("baseOnBalls"),
+                "so": stat.get("strikeOuts"),
+                "avg": avg,
+                "obp": num(stat.get("obp")),
+                "slg": slg,
+                "ops": num(stat.get("ops")),
+                "iso": round(slg - avg, 3) if avg is not None and slg is not None else None,
+                "babip": num(stat.get("babip")),
+                "bb_pct": ratio(stat.get("baseOnBalls"), pa),
+                "k_pct": ratio(stat.get("strikeOuts"), pa),
+                "woba": num(x.get("woba"), 3),
+                "xba": num(x.get("est_ba"), 3),
+                "xslg": num(x.get("est_slg"), 3),
+                "xwoba": num(x.get("est_woba"), 3),
+                "ev": kmh(b.get("avg_hit_speed")),
+                "max_ev": kmh(b.get("max_hit_speed")),
+                "la": num(b.get("avg_hit_angle"), 1),
+                "sweet": num(b.get("anglesweetspotpercent"), 1),
+                "hard_hit": num(b.get("ev95percent"), 1),
+                "barrel": num(b.get("brl_percent"), 1),
+                "sprint": round(sprint_speed * FT_TO_M, 2) if sprint_speed is not None else None,
+            }
+        )
+
+    basic = ["name", "team_id", "pos", "g", "pa", "avg", "hr", "rbi", "sb", "obp", "slg", "ops"]
+    discipline = ["name", "team_id", "pa", "bb", "so", "bb_pct", "k_pct", "avg", "obp", "babip"]
+    power = ["name", "team_id", "hr", "d2", "slg", "iso", "ev", "max_ev", "hard_hit", "barrel"]
+    statcast = ["name", "team_id", "woba", "xwoba", "xba", "xslg", "ev", "la", "sweet", "hard_hit", "barrel", "sprint"]
+    columns = [
+        col("name", "선수", "player", sticky=True),
+        col("team_id", "팀", "team"),
+        col("league", "리그", "text"),
+        col("pos", "포지션", "text"),
+        col("age", "나이"),
+        col("g", "경기"),
+        col("pa", "타석"),
+        col("ab", "타수"),
+        col("r", "득점", heat="high"),
+        col("h", "안타", heat="high"),
+        col("d2", "2루타", heat="high"),
+        col("d3", "3루타"),
+        col("hr", "홈런", heat="high"),
+        col("rbi", "타점", heat="high"),
+        col("sb", "도루", heat="high"),
+        col("cs", "도루 실패"),
+        col("bb", "볼넷", heat="high"),
+        col("so", "삼진", heat="low"),
+        col("avg", "타율", "rate", heat="high"),
+        col("obp", "출루율", "rate", heat="high"),
+        col("slg", "장타율", "rate", heat="high"),
+        col("ops", "OPS", "rate", heat="high", desc="출루율 + 장타율"),
+        col("iso", "ISO", "rate", heat="high", desc="순수 장타율: 장타율 - 타율"),
+        col("babip", "BABIP", "rate", desc="인플레이 타구의 타율"),
+        col("bb_pct", "볼넷%", digits=1, heat="high", desc="타석 대비 볼넷 비율"),
+        col("k_pct", "삼진%", digits=1, heat="low", desc="타석 대비 삼진 비율"),
+        col("woba", "wOBA", "rate", heat="high", desc="가중 출루율: 출루 방식마다 가치를 다르게 매긴 출루율"),
+        col("xwoba", "xwOBA", "rate", heat="high", desc="기대 wOBA: 타구 속도·각도로 계산한 wOBA"),
+        col("xba", "xBA", "rate", heat="high", desc="기대 타율: 타구 속도·각도로 계산한 타율"),
+        col("xslg", "xSLG", "rate", heat="high", desc="기대 장타율"),
+        col("ev", "평균 타구속도(km/h)", digits=1, heat="high"),
+        col("max_ev", "최고 타구속도(km/h)", digits=1, heat="high"),
+        col("la", "평균 발사각(°)", digits=1),
+        col("sweet", "스윗스팟%", digits=1, heat="high", desc="발사각 8~32도 타구 비율"),
+        col("hard_hit", "하드히트%", digits=1, heat="high", desc="타구속도 95mph(약 153km/h) 이상 타구 비율"),
+        col("barrel", "배럴%", digits=1, heat="high", desc="장타가 나오기 가장 좋은 속도·각도 조합의 타구 비율"),
+        col("sprint", "스프린트(m/s)", digits=2, heat="high", desc="전력 질주 시 최고 1초 구간 평균 속도"),
+    ]
+    return {
+        "title": "타자 기록",
+        "season": season,
+        "unit": "명",
+        "note": (
+            f"{season} 정규시즌 {MIN_PA}타석 이상 타자. 규정 타석은 소속팀 경기 수 × 3.1(이적 선수는 최종 소속팀 기준). "
+            "색은 집계 대상 안에서의 백분위로, 빨간색일수록 좋고 파란색일수록 낮습니다. 출처: MLB Stats API, Baseball Savant."
+        ),
+        "defaultSort": {"key": "ops", "dir": -1},
+        "filters": [
+            LEAGUE_FILTER,
+            TEAM_FILTER,
+            {"key": "pos", "label": "포지션", "options": "auto", "all": "전체 포지션"},
+            {"key": "qualified", "label": "규정 타석만", "type": "toggle", "default": True},
+        ],
+        "presets": [
+            {"name": "기본", "columns": basic},
+            {"name": "선구안", "columns": discipline},
+            {"name": "파워", "columns": power},
+            {"name": "스탯캐스트", "columns": statcast},
+            {"name": "전체", "columns": [c["key"] for c in columns]},
+        ],
+        "columns": columns,
         "rows": rows,
     }
 
 
+# ---------------------------------------------------------------- 투수
+
+
+def build_pitchers(season: int, team_games: dict[int, int], speeds: dict[int, dict]) -> dict:
+    data = get_json("stats", stats="season", group="pitching", playerPool="ALL", season=season, sportId=1, limit=3000)
+    splits = [s for s in data["stats"][0]["splits"] if innings(s["stat"].get("inningsPitched", 0)) >= MIN_IP]
+    common = {"year": season, "position": "", "team": ""}
+    xstats = savant_csv("expected_statistics", type="pitcher", filterType="bip", min=100, **common)
+    batted = savant_csv("statcast", type="pitcher", min=100, **common)
+
+    rows = []
+    for split in splits:
+        stat, player_id, team_id = split["stat"], split["player"]["id"], split["team"]["id"]
+        ip = innings(stat.get("inningsPitched", 0))
+        games, starts = stat.get("gamesPlayed") or 0, stat.get("gamesStarted") or 0
+        batters = stat.get("battersFaced")
+        k_pct, bb_pct = ratio(stat.get("strikeOuts"), batters), ratio(stat.get("baseOnBalls"), batters)
+        x, b, speed = xstats.get(player_id, {}), batted.get(player_id, {}), speeds.get(player_id, {})
+        rows.append(
+            {
+                "id": player_id,
+                "name": split["player"]["fullName"],
+                "team_id": team_id,
+                "league": league_of(split),
+                "role": "선발" if games and starts >= games / 2 else "불펜",
+                "age": stat.get("age"),
+                "qualified": ip >= team_games.get(team_id, 162),
+                "g": games,
+                "gs": starts,
+                "w": stat.get("wins"),
+                "l": stat.get("losses"),
+                "sv": stat.get("saves"),
+                "hld": stat.get("holds"),
+                "ip": round(ip, 3),
+                "era": num(stat.get("era"), 2),
+                "whip": num(stat.get("whip"), 2),
+                "so": stat.get("strikeOuts"),
+                "bb": stat.get("baseOnBalls"),
+                "hr": stat.get("homeRuns"),
+                "k9": num(stat.get("strikeoutsPer9Inn"), 2),
+                "bb9": num(stat.get("walksPer9Inn"), 2),
+                "hr9": num(stat.get("homeRunsPer9"), 2),
+                "avg": num(stat.get("avg"), 3),
+                "k_pct": k_pct,
+                "bb_pct": bb_pct,
+                "k_bb": round(k_pct - bb_pct, 1) if k_pct is not None and bb_pct is not None else None,
+                "xera": num(x.get("xera"), 2),
+                "xwoba": num(x.get("est_woba"), 3),
+                "ev": kmh(b.get("avg_hit_speed")),
+                "hard_hit": num(b.get("ev95percent"), 1),
+                "barrel": num(b.get("brl_percent"), 1),
+                "fb_velo": kmh(speed.get("ff_avg_speed") or speed.get("si_avg_speed")),
+            }
+        )
+
+    basic = ["name", "team_id", "role", "g", "gs", "w", "l", "sv", "ip", "era", "whip", "so"]
+    stuff = ["name", "team_id", "role", "ip", "fb_velo", "k9", "bb9", "k_pct", "bb_pct", "k_bb"]
+    contact = ["name", "team_id", "role", "ip", "avg", "hr9", "xera", "xwoba", "ev", "hard_hit", "barrel"]
+    columns = [
+        col("name", "선수", "player", sticky=True),
+        col("team_id", "팀", "team"),
+        col("league", "리그", "text"),
+        col("role", "역할", "text"),
+        col("age", "나이"),
+        col("g", "경기"),
+        col("gs", "선발"),
+        col("w", "승", heat="high"),
+        col("l", "패"),
+        col("sv", "세이브"),
+        col("hld", "홀드"),
+        col("ip", "이닝", "ip"),
+        col("era", "ERA", digits=2, heat="low", desc="평균자책점: 9이닝당 자책점"),
+        col("whip", "WHIP", digits=2, heat="low", desc="이닝당 출루 허용(볼넷 + 안타)"),
+        col("so", "탈삼진", heat="high"),
+        col("bb", "볼넷", heat="low"),
+        col("hr", "피홈런", heat="low"),
+        col("k9", "K/9", digits=2, heat="high", desc="9이닝당 탈삼진"),
+        col("bb9", "BB/9", digits=2, heat="low", desc="9이닝당 볼넷"),
+        col("hr9", "HR/9", digits=2, heat="low", desc="9이닝당 피홈런"),
+        col("avg", "피안타율", "rate", heat="low"),
+        col("k_pct", "삼진%", digits=1, heat="high", desc="상대 타자 대비 삼진 비율"),
+        col("bb_pct", "볼넷%", digits=1, heat="low", desc="상대 타자 대비 볼넷 비율"),
+        col("k_bb", "K-BB%", digits=1, heat="high", desc="삼진% - 볼넷%"),
+        col("xera", "xERA", digits=2, heat="low", desc="기대 평균자책점: 허용한 타구 품질과 삼진·볼넷으로 계산"),
+        col("xwoba", "피xwOBA", "rate", heat="low", desc="허용한 기대 wOBA"),
+        col("ev", "피타구속도(km/h)", digits=1, heat="low"),
+        col("hard_hit", "피하드히트%", digits=1, heat="low"),
+        col("barrel", "피배럴%", digits=1, heat="low"),
+        col("fb_velo", "직구 구속(km/h)", digits=1, heat="high", desc="포심 평균 구속. 포심이 없으면 싱커"),
+    ]
+    return {
+        "title": "투수 기록",
+        "season": season,
+        "unit": "명",
+        "note": (
+            f"{season} 정규시즌 {MIN_IP}이닝 이상 투수. 규정 이닝은 소속팀 경기 수 × 1(이적 선수는 최종 소속팀 기준). "
+            "역할은 등판의 절반 이상을 선발로 나왔으면 선발. 색은 집계 대상 안에서의 백분위입니다. 출처: MLB Stats API, Baseball Savant."
+        ),
+        "defaultSort": {"key": "era", "dir": 1},
+        "filters": [
+            LEAGUE_FILTER,
+            TEAM_FILTER,
+            {"key": "role", "label": "역할", "options": [["선발", "선발"], ["불펜", "불펜"]], "all": "전체 역할"},
+            {"key": "qualified", "label": "규정 이닝만", "type": "toggle", "default": True},
+        ],
+        "presets": [
+            {"name": "기본", "columns": basic},
+            {"name": "구위", "columns": stuff},
+            {"name": "피안타 품질", "columns": contact},
+            {"name": "전체", "columns": [c["key"] for c in columns]},
+        ],
+        "columns": columns,
+        "rows": rows,
+    }
+
+
+# ---------------------------------------------------------------- 구종
+
+
+def build_arsenal(season: int, pitchers: dict, speeds: dict[int, dict]) -> dict:
+    pool = {row["id"]: row for row in pitchers["rows"]}
+    records = savant_rows(
+        "pitch-arsenal-stats", type="pitcher", pitchType="", year=season, team="", min=MIN_ARSENAL_PITCHES
+    )
+    rows = []
+    for record in records:
+        player_id = int(record["player_id"])
+        pitcher = pool.get(player_id)
+        if not pitcher:
+            continue
+        code = record["pitch_type"]
+        speed_key = PITCH_SPEED_KEY.get(code)
+        rows.append(
+            {
+                "id": player_id,
+                "name": pitcher["name"],
+                "team_id": pitcher["team_id"],
+                "league": pitcher["league"],
+                "pitch": PITCH_KO.get(record["pitch_name"], record["pitch_name"]),
+                "pitch_code": code,
+                "pitches": int(num(record["pitches"]) or 0),
+                "usage": num(record["pitch_usage"], 1),
+                "velo": kmh(speeds.get(player_id, {}).get(f"{speed_key}_avg_speed")) if speed_key else None,
+                "whiff": num(record["whiff_percent"], 1),
+                "k_pct": num(record["k_percent"], 1),
+                "put_away": num(record["put_away"], 1),
+                "ba": num(record["ba"], 3),
+                "woba": num(record["woba"], 3),
+                "xwoba": num(record["est_woba"], 3),
+                "hard_hit": num(record["hard_hit_percent"], 1),
+                "rv": num(record["run_value"]),
+                "rv100": num(record["run_value_per_100"], 1),
+            }
+        )
+
+    basic = ["name", "team_id", "pitch", "pitches", "usage", "velo", "whiff", "put_away", "rv100"]
+    results = ["name", "team_id", "pitch", "pitches", "ba", "woba", "xwoba", "hard_hit", "k_pct", "rv"]
+    columns = [
+        col("name", "투수", "player", sticky=True),
+        col("team_id", "팀", "team"),
+        col("league", "리그", "text"),
+        col("pitch", "구종", "text"),
+        col("pitches", "투구 수"),
+        col("usage", "구사율(%)", digits=1),
+        col("velo", "평균 구속(km/h)", digits=1),
+        col("whiff", "헛스윙률(%)", digits=1, heat="high", desc="스윙 중 헛스윙 비율"),
+        col("put_away", "결정구%", digits=1, heat="high", desc="2스트라이크에서 던진 공 중 삼진으로 끝난 비율"),
+        col("k_pct", "삼진%", digits=1, heat="high", desc="이 구종으로 끝난 타석 중 삼진 비율"),
+        col("ba", "피안타율", "rate", heat="low"),
+        col("woba", "피wOBA", "rate", heat="low"),
+        col("xwoba", "피xwOBA", "rate", heat="low"),
+        col("hard_hit", "피하드히트%", digits=1, heat="low"),
+        col("rv", "런 밸류", digits=0, heat="high", desc="이 구종이 막아낸 실점 기대치 합계. 클수록 투수에게 유리"),
+        col("rv100", "100구당 런 밸류", digits=1, heat="high", desc="런 밸류를 100구 기준으로 환산"),
+    ]
+    return {
+        "title": "구종 기록",
+        "season": season,
+        "unit": "개",
+        "note": (
+            f"{season} 정규시즌 {MIN_IP}이닝 이상 투수의 구종 중 {MIN_ARSENAL_PITCHES}구 이상 던진 구종. "
+            "런 밸류가 클수록 투수에게 유리합니다. 색은 집계 대상 안에서의 백분위입니다. 출처: Baseball Savant."
+        ),
+        "defaultSort": {"key": "rv100", "dir": -1},
+        "filters": [
+            {"key": "pitch", "label": "구종", "options": "auto", "all": "전체 구종"},
+            LEAGUE_FILTER,
+            TEAM_FILTER,
+            {"key": "min_pitches", "field": "pitches", "label": "최소 투구 수", "type": "min", "unit": "구", "options": [50, 100, 200, 300, 500], "default": 200},
+        ],
+        "presets": [
+            {"name": "기본", "columns": basic},
+            {"name": "결과", "columns": results},
+            {"name": "전체", "columns": [c["key"] for c in columns]},
+        ],
+        "columns": columns,
+        "rows": rows,
+    }
+
+
+# ---------------------------------------------------------------- 저장
+
+
 def write_json(name: str, payload: dict) -> None:
     path = DATA_DIR / name
-    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    path.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--season", type=int, default=date.today().year)
     args = parser.parse_args()
+    season = args.season
 
     try:
-        datasets = {
-            "players.json": fetch_players(args.season),
-            "pitch-ranking.json": fetch_pitch_ranking(args.season),
-            "power-ranking.json": fetch_power_ranking(args.season),
-        }
-    except (RuntimeError, KeyError, IndexError) as error:
+        teams, team_games = build_teams(season)
+        speeds = savant_csv("pitch-arsenals", id_key="pitcher", year=season, min=MIN_ARSENAL_PITCHES, type="avg_speed", hand="")
+        hitters = build_hitters(season, team_games)
+        pitchers = build_pitchers(season, team_games, speeds)
+        arsenal = build_arsenal(season, pitchers, speeds)
+    except (RuntimeError, KeyError, IndexError, ValueError) as error:
         print(f"수집 실패: {error}", file=sys.stderr)
         return 1
 
+    today = date.today().isoformat()
+    datasets = {
+        "teams.json": {"season": season, "teams": teams},
+        "team-stats.json": team_stats_table(season, teams),
+        "hitters.json": hitters,
+        "pitchers.json": pitchers,
+        "arsenal.json": arsenal,
+    }
     # 모두 성공했을 때만 덮어쓴다.
     for name, payload in datasets.items():
-        payload["updated"] = date.today().isoformat()
+        payload["updated"] = today
         write_json(name, payload)
     write_json(
         "meta.json",
         {
-            "updated": date.today().isoformat(),
-            "season": args.season,
+            "updated": today,
+            "season": season,
+            "min_pa": MIN_PA,
+            "min_ip": MIN_IP,
             "sources": ["MLB Stats API", "Baseball Savant"],
         },
     )
     for name, payload in datasets.items():
-        print(f"{name}: {len(payload['rows'])}행")
+        size = len(payload.get("rows", payload.get("teams", [])))
+        print(f"{name}: {size}행")
     return 0
 
 

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>순위 · StatsLab</title>
+  <meta name="description" content="MLB 지구별 순위, 리그 전체 순위, StatsLab 파워랭킹">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body data-page="standings">
+  <header class="site">
+    <div class="wrap">
+      <a class="brand" href="index.html">Stats<span>Lab</span></a>
+      <nav class="main" aria-label="주 메뉴">
+        <a href="index.html">홈</a>
+        <a href="standings.html" aria-current="page">순위</a>
+        <a href="teams.html">팀</a>
+        <a href="hitters.html">타자</a>
+        <a href="pitchers.html">투수</a>
+        <a href="pitches.html">구종</a>
+        <a href="about.html">소개</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <h1>순위</h1>
+    <p class="lead">지구별 순위, 리그 전체 순위, StatsLab 파워랭킹을 볼 수 있습니다. 팀 이름을 누르면 팀 페이지로 갑니다.</p>
+    <div class="tabs" role="tablist" aria-label="순위 보기">
+      <button type="button" role="tab" data-view="division">지구별</button>
+      <button type="button" role="tab" data-view="league">리그별</button>
+      <button type="button" role="tab" data-view="power">파워랭킹</button>
+    </div>
+    <div id="standings-view"></div>
+  </main>
+
+  <footer class="site">
+    <div class="wrap">
+      <p>본 사이트의 정보는 참고용이며 베팅을 권유하지 않습니다.</p>
+      <p>StatsLab은 메이저리그(MLB) 및 관련 기관과 제휴 관계가 없습니다.</p>
+      <p>데이터 출처: MLB Advanced Media(MLB Stats API), Baseball Savant. 가공·편집은 StatsLab이 했습니다.</p>
+    </div>
+  </footer>
+
+  <script type="module" src="assets/js/pages.js"></script>
+</body>
+</html>

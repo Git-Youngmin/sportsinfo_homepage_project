@@ -3,29 +3,31 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>구종 순위 · StatsLab</title>
-  <meta name="description" content="MLB 구종별 런 밸류와 헛스윙률 순위">
+  <title>구종 기록 · StatsLab</title>
+  <meta name="description" content="MLB 구종별 순위: 구사율, 구속, 헛스윙률, 100구당 런 밸류">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/css/style.css">
 </head>
-<body>
+<body data-page="table">
   <header class="site">
     <div class="wrap">
       <a class="brand" href="index.html">Stats<span>Lab</span></a>
       <nav class="main" aria-label="주 메뉴">
         <a href="index.html">홈</a>
-        <a href="players.html">선수 스탯</a>
-        <a href="pitches.html" aria-current="page">구종 순위</a>
-        <a href="power.html">파워랭킹</a>
+        <a href="standings.html">순위</a>
+        <a href="teams.html">팀</a>
+        <a href="hitters.html">타자</a>
+        <a href="pitchers.html">투수</a>
+        <a href="pitches.html" aria-current="page">구종</a>
         <a href="about.html">소개</a>
       </nav>
     </div>
   </header>
 
   <main class="wrap">
-    <h1>구종 순위</h1>
-    <p class="lead">열 제목을 누르면 정렬됩니다.</p>
-    <div data-table="data/pitch-ranking.json"></div>
+    <h1>구종 기록</h1>
+    <p class="lead">구종·리그·팀·최소 투구 수로 거를 수 있습니다. 기본 정렬은 100구당 런 밸류입니다. 보기 버튼이나 열 선택으로 원하는 기록만 골라 보세요. 열 제목을 누르면 정렬되고, 이름을 누르면 선수 페이지로 갑니다. 점선 밑줄이 있는 열 제목에 마우스를 올리면 설명이 나옵니다.</p>
+    <div data-table="data/arsenal.json" data-limit="100"></div>
   </main>
 
   <footer class="site">
@@ -36,6 +38,6 @@
     </div>
   </footer>
 
-  <script src="assets/js/app.js"></script>
+  <script type="module" src="assets/js/pages.js"></script>
 </body>
 </html>

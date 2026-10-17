@@ -4,19 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>StatsLab · 한국어 MLB 스탯</title>
-  <meta name="description" content="구종 순위, 파워랭킹, 선수 스탯을 한국어로 정리하는 MLB 데이터 사이트">
+  <meta name="description" content="MLB 팀 순위, 타자·투수 기록, 구종 순위를 한국어로 원하는 대로 골라 보는 데이터 사이트">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/css/style.css">
 </head>
-<body>
+<body data-page="home">
   <header class="site">
     <div class="wrap">
       <a class="brand" href="index.html">Stats<span>Lab</span></a>
       <nav class="main" aria-label="주 메뉴">
         <a href="index.html" aria-current="page">홈</a>
-        <a href="players.html">선수 스탯</a>
-        <a href="pitches.html">구종 순위</a>
-        <a href="power.html">파워랭킹</a>
+        <a href="standings.html">순위</a>
+        <a href="teams.html">팀</a>
+        <a href="hitters.html">타자</a>
+        <a href="pitchers.html">투수</a>
+        <a href="pitches.html">구종</a>
         <a href="about.html">소개</a>
       </nav>
     </div>
@@ -24,21 +26,36 @@
 
   <main class="wrap">
     <h1>StatsLab</h1>
-    <p class="lead">구종 순위와 파워랭킹, 선수 스탯을 한국어로 한곳에서 봅니다. <span class="meta" data-meta="data/meta.json"></span></p>
+    <p class="lead">한국어로 보는 MLB 데이터. 팀·리그·선수 기록을 원하는 방식으로 골라 보세요. <span class="meta" data-updated></span></p>
 
-    <div class="cards">
-      <a class="card" href="players.html">
-        <h2>선수 스탯</h2>
-        <p>타율, 홈런, OPS 등 선수별 기록</p>
-      </a>
-      <a class="card" href="pitches.html">
-        <h2>구종 순위</h2>
-        <p>구종별 런 밸류와 헛스윙률 순위</p>
-      </a>
-      <a class="card" href="power.html">
-        <h2>파워랭킹</h2>
-        <p>승률과 득실 기반 팀 순위</p>
-      </a>
+    <nav class="shortcuts" aria-label="바로 가기">
+      <a class="shortcut" href="standings.html"><strong>순위</strong><span>지구별 · 리그별 · 파워랭킹</span></a>
+      <a class="shortcut" href="teams.html"><strong>팀</strong><span>30개 구단 기록과 선수단</span></a>
+      <a class="shortcut" href="hitters.html"><strong>타자</strong><span>기본부터 스탯캐스트까지</span></a>
+      <a class="shortcut" href="pitchers.html"><strong>투수</strong><span>선발 · 불펜 · 구위</span></a>
+      <a class="shortcut" href="pitches.html"><strong>구종</strong><span>구종별 런 밸류 순위</span></a>
+      <a class="shortcut" href="about.html#glossary"><strong>용어 설명</strong><span>OPS, xwOBA, 배럴 …</span></a>
+    </nav>
+
+    <h2>지구 1위</h2>
+    <div class="mini-teams" id="division-leaders"></div>
+
+    <div class="section-head"><h2>타자 리더</h2><span class="meta">규정 타석 충족 타자 기준</span></div>
+    <div class="grid leaders" id="hitter-leaders"></div>
+
+    <div class="section-head"><h2>투수 리더</h2><span class="meta">규정 이닝 충족 투수 기준</span></div>
+    <div class="grid leaders" id="pitcher-leaders"></div>
+
+    <div class="split">
+      <section>
+        <div class="section-head"><h2>파워랭킹 TOP 10</h2><a class="more-link" href="standings.html#power">전체 보기</a></div>
+        <div class="card" id="power-top"></div>
+      </section>
+      <section>
+        <div class="section-head"><h2>올 시즌 최고의 구종</h2><a class="more-link" href="pitches.html">전체 보기</a></div>
+        <div class="card" id="pitch-top"></div>
+        <p class="meta note">100구당 런 밸류 기준, 200구 이상 던진 구종</p>
+      </section>
     </div>
   </main>
 
@@ -50,6 +67,6 @@
     </div>
   </footer>
 
-  <script src="assets/js/app.js"></script>
+  <script type="module" src="assets/js/pages.js"></script>
 </body>
 </html>

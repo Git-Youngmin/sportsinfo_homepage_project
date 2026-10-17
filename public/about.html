@@ -4,19 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>소개 · StatsLab</title>
-  <meta name="description" content="StatsLab 소개와 면책 안내">
+  <meta name="description" content="StatsLab 소개, 면책 안내, 데이터 출처, 용어 설명">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/css/style.css">
 </head>
-<body>
+<body data-page="about">
   <header class="site">
     <div class="wrap">
       <a class="brand" href="index.html">Stats<span>Lab</span></a>
       <nav class="main" aria-label="주 메뉴">
         <a href="index.html">홈</a>
-        <a href="players.html">선수 스탯</a>
-        <a href="pitches.html">구종 순위</a>
-        <a href="power.html">파워랭킹</a>
+        <a href="standings.html">순위</a>
+        <a href="teams.html">팀</a>
+        <a href="hitters.html">타자</a>
+        <a href="pitchers.html">투수</a>
+        <a href="pitches.html">구종</a>
         <a href="about.html" aria-current="page">소개</a>
       </nav>
     </div>
@@ -24,14 +26,74 @@
 
   <main class="wrap">
     <h1>소개</h1>
-    <p class="lead">StatsLab은 한국어로 MLB 스탯을 정리하는 사이트입니다.</p>
+    <p class="lead">StatsLab은 MLB 기록을 한국어로 정리해, 원하는 기준으로 골라 볼 수 있게 만든 사이트입니다.</p>
 
     <h2>면책 안내</h2>
     <ul>
       <li>이 사이트의 정보는 참고용이며 베팅을 권유하지 않습니다.</li>
       <li>StatsLab은 메이저리그(MLB) 및 관련 기관과 제휴 관계가 없습니다.</li>
+      <li>팀 배지와 선수 아이콘은 StatsLab이 팀 대표색과 이름 머리글자로 만든 표시이며, 공식 로고나 사진이 아닙니다.</li>
       <li>데이터에는 오류나 지연이 있을 수 있습니다.</li>
     </ul>
+
+    <h2>데이터 출처와 기준</h2>
+    <ul>
+      <li>팀 순위·팀 기록·선수 시즌 기록: MLB Stats API</li>
+      <li>기대 기록(xBA, xSLG, xwOBA, xERA)·타구 품질·스프린트 속도·구종 기록: Baseball Savant</li>
+      <li>하루 한 번 갱신합니다. 200타석 이상 타자, 40이닝 이상 투수, 그 투수들이 50구 이상 던진 구종만 싣습니다.</li>
+      <li>파워랭킹과 백분위는 StatsLab이 직접 계산한 값입니다.</li>
+    </ul>
+
+    <h2 id="glossary">용어 설명</h2>
+    <div class="glossary">
+      <section class="card">
+        <h3>타격 기본</h3>
+        <dl>
+          <dt>타율 (AVG)</dt><dd>안타 ÷ 타수</dd>
+          <dt>출루율 (OBP)</dt><dd>안타·볼넷·몸에 맞는 공으로 1루 이상 나간 비율</dd>
+          <dt>장타율 (SLG)</dt><dd>루타 ÷ 타수. 장타를 많이 칠수록 높습니다.</dd>
+          <dt>OPS</dt><dd>출루율 + 장타율. 타자의 공격력을 한 숫자로 보는 대표 지표</dd>
+          <dt>ISO</dt><dd>장타율 - 타율. 순수한 장타력</dd>
+          <dt>BABIP</dt><dd>홈런을 뺀 인플레이 타구가 안타가 된 비율. 운의 영향을 많이 받습니다.</dd>
+          <dt>볼넷% · 삼진%</dt><dd>타석 대비 볼넷·삼진 비율. 선구안과 컨택 능력을 봅니다.</dd>
+          <dt>wOBA</dt><dd>단타·2루타·홈런·볼넷 등 출루 방식마다 득점 가치에 맞는 가중치를 준 출루율</dd>
+        </dl>
+      </section>
+      <section class="card">
+        <h3>스탯캐스트 (타구 추적)</h3>
+        <dl>
+          <dt>xBA · xSLG · xwOBA</dt><dd>타구 속도와 발사각(일부는 주력 포함)으로 계산한 기대 타율·장타율·wOBA. 운을 걷어 낸 실력에 가깝습니다.</dd>
+          <dt>타구속도</dt><dd>배트에 맞은 직후 공의 속도. km/h로 바꿔 표시합니다.</dd>
+          <dt>발사각</dt><dd>타구가 떠오르는 각도. 너무 낮으면 땅볼, 너무 높으면 뜬공이 됩니다.</dd>
+          <dt>스윗스팟%</dt><dd>발사각 8~32도 타구의 비율</dd>
+          <dt>하드히트%</dt><dd>타구속도 95mph(약 153km/h) 이상 타구의 비율</dd>
+          <dt>배럴%</dt><dd>장타가 가장 잘 나오는 타구속도·발사각 조합의 타구 비율</dd>
+          <dt>스프린트 속도</dt><dd>전력 질주할 때 가장 빠른 1초 구간의 평균 속도. m/s로 바꿔 표시합니다.</dd>
+        </dl>
+      </section>
+      <section class="card">
+        <h3>투구</h3>
+        <dl>
+          <dt>ERA</dt><dd>평균자책점. 9이닝당 자책점</dd>
+          <dt>WHIP</dt><dd>이닝당 볼넷과 안타 허용 합계</dd>
+          <dt>K/9 · BB/9 · HR/9</dt><dd>9이닝당 탈삼진·볼넷·피홈런</dd>
+          <dt>K-BB%</dt><dd>삼진% - 볼넷%. 투수의 지배력을 간단히 보는 지표</dd>
+          <dt>xERA</dt><dd>허용한 타구 품질과 삼진·볼넷으로 계산한 기대 평균자책점</dd>
+          <dt>헛스윙률</dt><dd>타자가 스윙한 공 중 헛스윙 비율</dd>
+          <dt>결정구%</dt><dd>2스트라이크에서 던진 공 중 삼진으로 끝난 비율</dd>
+          <dt>런 밸류 · 100구당 런 밸류</dt><dd>그 구종이 상대 득점 기대치를 얼마나 낮췄는지 합한 값과 100구 기준 환산값. 클수록 투수에게 유리합니다.</dd>
+        </dl>
+      </section>
+      <section class="card">
+        <h3>순위와 기준</h3>
+        <dl>
+          <dt>규정 타석 · 규정 이닝</dt><dd>소속팀 경기 수 × 3.1타석, 소속팀 경기 수 × 1이닝. 순위표에 오르는 최소 기준입니다.</dd>
+          <dt>피타고리안 승률</dt><dd>득점과 실점으로 계산한 기대 승률(지수 1.83)</dd>
+          <dt>파워랭킹 점수</dt><dd>실제 승률과 피타고리안 승률의 평균 × 100. StatsLab 자체 산출</dd>
+          <dt>백분위와 색</dt><dd>집계 대상 안에서 그 기록이 상위 몇 %인지. 표에서는 빨간색일수록 좋고 파란색일수록 낮습니다.</dd>
+        </dl>
+      </section>
+    </div>
   </main>
 
   <footer class="site">
@@ -42,6 +104,6 @@
     </div>
   </footer>
 
-  <script src="assets/js/app.js"></script>
+  <script type="module" src="assets/js/pages.js"></script>
 </body>
 </html>

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>팀 · StatsLab</title>
+  <meta name="description" content="MLB 30개 구단 성적과 팀 기록 비교">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body data-page="teams">
+  <header class="site">
+    <div class="wrap">
+      <a class="brand" href="index.html">Stats<span>Lab</span></a>
+      <nav class="main" aria-label="주 메뉴">
+        <a href="index.html">홈</a>
+        <a href="standings.html">순위</a>
+        <a href="teams.html" aria-current="page">팀</a>
+        <a href="hitters.html">타자</a>
+        <a href="pitchers.html">투수</a>
+        <a href="pitches.html">구종</a>
+        <a href="about.html">소개</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <h1>팀</h1>
+    <p class="lead">30개 구단을 지구별로 모았습니다. 팀을 누르면 성적, 팀 내 리더, 선수단 기록을 볼 수 있습니다.</p>
+    <div id="team-grid"></div>
+
+    <h2>팀 기록 비교</h2>
+    <div data-table="data/team-stats.json"></div>
+  </main>
+
+  <footer class="site">
+    <div class="wrap">
+      <p>본 사이트의 정보는 참고용이며 베팅을 권유하지 않습니다.</p>
+      <p>StatsLab은 메이저리그(MLB) 및 관련 기관과 제휴 관계가 없습니다.</p>
+      <p>데이터 출처: MLB Advanced Media(MLB Stats API), Baseball Savant. 가공·편집은 StatsLab이 했습니다.</p>
+    </div>
+  </footer>
+
+  <script type="module" src="assets/js/pages.js"></script>
+</body>
+</html>

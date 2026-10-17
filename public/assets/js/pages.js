@@ -1,0 +1,636 @@
+// 페이지별 화면. <body data-page="...">에 맞는 함수를 실행한다.
+
+import { loadJson, loadTeams, el, formatValue, teamBadge, avatar, makePercentile, scaleColor, isNum, PITCH_COLORS, showError } from "./common.js";
+import { createTable } from "./table.js";
+
+const params = new URLSearchParams(location.search);
+const columnOf = (data, key) => data.columns.find((col) => col.key === key);
+const fmt = (data, key, row) => formatValue(columnOf(data, key), row[key]);
+const signed = (n) => (n > 0 ? `+${n}` : String(n));
+
+const CLINCH = {
+  z: "리그 최고 승률 확정",
+  y: "지구 우승 확정",
+  x: "포스트시즌 진출 확정",
+  w: "와일드카드 확정",
+  e: "포스트시즌 탈락",
+};
+
+// ---------------------------------------------------------------- 공통 조각
+
+function tiles(items) {
+  return el(
+    "div",
+    { class: "tiles" },
+    items.map(([label, value, sub]) =>
+      el("div", { class: "tile" }, el("span", { class: "tile-label" }, label), el("strong", { class: "tile-value" }, value), sub ? el("span", { class: "tile-sub" }, sub) : null)
+    )
+  );
+}
+
+function changeTag(change) {
+  if (!change) return el("span", { class: "change", title: "변동 없음" }, "-");
+  return change > 0
+    ? el("span", { class: "change up", title: `${change}계단 상승` }, `▲${change}`)
+    : el("span", { class: "change down", title: `${-change}계단 하락` }, `▼${-change}`);
+}
+
+function clinchTag(team) {
+  return team.clinch ? el("span", { class: "clinch", title: CLINCH[team.clinch] || "" }, team.clinch) : null;
+}
+
+function diffBar(diff, maxAbs) {
+  const width = maxAbs ? (Math.abs(diff) / maxAbs) * 50 : 0;
+  return el(
+    "span",
+    { class: "diff" },
+    el("span", { class: "diff-track", "aria-hidden": "true" }, el("span", { class: `diff-fill ${diff >= 0 ? "pos" : "neg"}`, style: { width: `${width}%` } })),
+    el("span", { class: "diff-num" }, signed(diff))
+  );
+}
+
+function sortedBy(rows, key, lowerIsBetter) {
+  return rows.filter((row) => isNum(row[key])).sort((a, b) => (lowerIsBetter ? a[key] - b[key] : b[key] - a[key]));
+}
+
+function leaderCard(title, data, key, rows, teams, href, count = 5) {
+  const col = columnOf(data, key);
+  const list = sortedBy(rows, key, col.heat === "low").slice(0, count);
+  return el(
+    "article",
+    { class: "card leader" },
+    el("header", { class: "card-head" }, el("h3", {}, title), href ? el("a", { class: "more-link", href }, "전체 보기") : null),
+    el(
+      "ol",
+      { class: "leader-list" },
+      list.map((row, i) => {
+        const team = teams.get(row.team_id);
+        return el(
+          "li",
+          {},
+          el("span", { class: "rank" }, i + 1),
+          avatar(row.name, team, "sm"),
+          el("span", { class: "who" }, el("a", { href: `player.html?id=${row.id}` }, row.name), teamBadge(team, { name: "short" })),
+          el("span", { class: "value" }, formatValue(col, row[key]))
+        );
+      })
+    )
+  );
+}
+
+function powerList(teamsList, limit = 30) {
+  const scores = teamsList.map((team) => team.power_score);
+  const min = Math.min(...scores);
+  const max = Math.max(...scores);
+  return el(
+    "ol",
+    { class: "power-list" },
+    [...teamsList]
+      .sort((a, b) => a.power_rank - b.power_rank)
+      .slice(0, limit)
+      .map((team) =>
+        el(
+          "li",
+          {},
+          el("span", { class: "rank" }, team.power_rank),
+          changeTag(team.power_change),
+          teamBadge(team, { name: "short", link: true }),
+          el(
+            "span",
+            { class: "bar", "aria-hidden": "true" },
+            el("span", { class: "fill", style: { width: `${20 + ((team.power_score - min) / (max - min || 1)) * 80}%`, background: team.color } })
+          ),
+          el("span", { class: "value" }, team.power_score.toFixed(1)),
+          el("span", { class: "record" }, `${team.w}-${team.l}`)
+        )
+      )
+  );
+}
+
+function tableOptionsFromUrl(data) {
+  const aliases = { team: "team_id" };
+  const initial = {};
+  for (const [name, value] of params) {
+    const key = aliases[name] || name;
+    const filter = (data.filters || []).find((f) => f.key === key);
+    if (filter) initial[key] = filter.type === "toggle" ? value === "1" || value === "true" : value;
+  }
+  // 팀을 고르면 규정 미달 선수까지 보여 준다.
+  if (initial.team_id && !("qualified" in initial) && data.filters?.some((f) => f.key === "qualified")) initial.qualified = false;
+
+  const sortKey = params.get("sort");
+  const sortCol = sortKey && columnOf(data, sortKey);
+  return {
+    initial,
+    preset: params.get("view") || undefined,
+    sortKey: sortCol ? sortKey : undefined,
+    dir: sortCol ? (sortCol.heat === "low" ? 1 : -1) : undefined,
+  };
+}
+
+// ---------------------------------------------------------------- 표 페이지 (타자·투수·구종 등)
+
+async function tablePage() {
+  const { byId } = await loadTeams();
+  const roots = [...document.querySelectorAll("[data-table]")];
+  await Promise.all(
+    roots.map(async (root) => {
+      try {
+        const data = await loadJson(root.dataset.table);
+        createTable(root, data, byId, { ...tableOptionsFromUrl(data), limit: Number(root.dataset.limit) || 0 });
+      } catch (error) {
+        showError(root, error);
+      }
+    })
+  );
+}
+
+// ---------------------------------------------------------------- 홈
+
+async function homePage() {
+  const [teamsData, hitters, pitchers, arsenal] = await Promise.all([
+    loadTeams(),
+    loadJson("data/hitters.json"),
+    loadJson("data/pitchers.json"),
+    loadJson("data/arsenal.json"),
+  ]);
+  const teams = teamsData.byId;
+  document.querySelector("[data-updated]").textContent = `${teamsData.season} 정규시즌 · 마지막 갱신 ${teamsData.updated}`;
+
+  const qualifiedHitters = hitters.rows.filter((row) => row.qualified);
+  const qualifiedPitchers = pitchers.rows.filter((row) => row.qualified);
+
+  document.querySelector("#hitter-leaders").replaceChildren(
+    leaderCard("OPS", hitters, "ops", qualifiedHitters, teams, "hitters.html?sort=ops"),
+    leaderCard("홈런", hitters, "hr", qualifiedHitters, teams, "hitters.html?sort=hr"),
+    leaderCard("타율", hitters, "avg", qualifiedHitters, teams, "hitters.html?sort=avg"),
+    leaderCard("도루", hitters, "sb", qualifiedHitters, teams, "hitters.html?sort=sb"),
+    leaderCard("xwOBA", hitters, "xwoba", qualifiedHitters, teams, "hitters.html?view=스탯캐스트&sort=xwoba"),
+    leaderCard("배럴%", hitters, "barrel", qualifiedHitters, teams, "hitters.html?view=스탯캐스트&sort=barrel")
+  );
+  document.querySelector("#pitcher-leaders").replaceChildren(
+    leaderCard("ERA", pitchers, "era", qualifiedPitchers, teams, "pitchers.html?sort=era"),
+    leaderCard("탈삼진", pitchers, "so", qualifiedPitchers, teams, "pitchers.html?sort=so"),
+    leaderCard("WHIP", pitchers, "whip", qualifiedPitchers, teams, "pitchers.html?sort=whip"),
+    leaderCard("K-BB%", pitchers, "k_bb", qualifiedPitchers, teams, "pitchers.html?view=구위&sort=k_bb"),
+    leaderCard("직구 구속", pitchers, "fb_velo", qualifiedPitchers, teams, "pitchers.html?view=구위&sort=fb_velo"),
+    leaderCard("xERA", pitchers, "xera", qualifiedPitchers, teams, "pitchers.html?view=피안타 품질&sort=xera")
+  );
+
+  document.querySelector("#power-top").replaceChildren(powerList(teamsData.teams, 10));
+
+  const topPitches = sortedBy(arsenal.rows.filter((row) => row.pitches >= 200), "rv100").slice(0, 6);
+  document.querySelector("#pitch-top").replaceChildren(
+    el(
+      "ol",
+      { class: "leader-list pitches" },
+      topPitches.map((row, i) =>
+        el(
+          "li",
+          {},
+          el("span", { class: "rank" }, i + 1),
+          el("span", { class: "pitch-chip", style: { background: PITCH_COLORS[row.pitch_code] || "#888" } }, row.pitch),
+          el("span", { class: "who" }, el("a", { href: `player.html?id=${row.id}` }, row.name), teamBadge(teams.get(row.team_id), { name: "short" })),
+          el("span", { class: "value" }, fmt(arsenal, "rv100", row), el("small", {}, ` 헛스윙 ${fmt(arsenal, "whiff", row)}%`))
+        )
+      )
+    )
+  );
+
+  document.querySelector("#division-leaders").replaceChildren(
+    ...teamsData.teams
+      .filter((team) => team.div_rank === 1)
+      .map((team) =>
+        el(
+          "a",
+          { class: "mini-team", href: `team.html?id=${team.id}`, style: { borderTopColor: team.color } },
+          el("span", { class: "muted" }, team.division),
+          teamBadge(team, { name: true }),
+          el("span", { class: "record" }, `${team.w}승 ${team.l}패 · 득실 ${signed(team.diff)}`)
+        )
+      )
+  );
+}
+
+// ---------------------------------------------------------------- 순위
+
+async function standingsPage() {
+  const data = await loadTeams();
+  const view = document.querySelector("#standings-view");
+  const tabs = [...document.querySelectorAll("[data-view]")];
+  const renderers = { division: divisionView, league: leagueView, power: powerView };
+
+  const show = (name) => {
+    const key = renderers[name] ? name : "division";
+    tabs.forEach((tab) => tab.setAttribute("aria-selected", String(tab.dataset.view === key)));
+    view.replaceChildren();
+    renderers[key](view, data);
+    history.replaceState(null, "", `#${key}`);
+  };
+  tabs.forEach((tab) => tab.addEventListener("click", () => show(tab.dataset.view)));
+  show(location.hash.slice(1));
+}
+
+function divisionView(view, data) {
+  const maxAbs = Math.max(...data.teams.map((team) => Math.abs(team.diff)));
+  const divisions = [...new Set(data.teams.map((team) => team.division))];
+  view.append(
+    el(
+      "div",
+      { class: "divisions" },
+      divisions.map((division) =>
+        el(
+          "section",
+          { class: "card" },
+          el("h3", {}, division),
+          el(
+            "div",
+            { class: "table-wrap plain" },
+            el(
+              "table",
+              { class: "standings" },
+              el(
+                "thead",
+                {},
+                el(
+                  "tr",
+                  {},
+                  ["팀", "승", "패", "승률", "게임차", "최근 10", "연속", "득실차"].map((label, i) => el("th", { scope: "col", class: i > 0 && i < 5 ? "num" : null }, label))
+                )
+              ),
+              el(
+                "tbody",
+                {},
+                data.teams
+                  .filter((team) => team.division === division)
+                  .sort((a, b) => a.div_rank - b.div_rank)
+                  .map((team) =>
+                    el(
+                      "tr",
+                      {},
+                      el("td", {}, teamBadge(team, { name: "short", link: true }), clinchTag(team)),
+                      el("td", { class: "num" }, team.w),
+                      el("td", { class: "num" }, team.l),
+                      el("td", { class: "num" }, formatValue({ type: "rate" }, team.pct)),
+                      el("td", { class: "num" }, team.gb),
+                      el("td", {}, team.last10),
+                      el("td", {}, team.streak),
+                      el("td", {}, diffBar(team.diff, maxAbs))
+                    )
+                  )
+              )
+            )
+          )
+        )
+      )
+    ),
+    el("p", { class: "meta note" }, Object.entries(CLINCH).map(([key, label]) => `${key}: ${label}`).join(" · "))
+  );
+}
+
+function leagueView(view, data) {
+  const root = el("div");
+  view.append(root);
+  const table = {
+    title: "리그 순위",
+    unit: "팀",
+    updated: data.updated,
+    note: "피타고리안 승률은 득점과 실점으로 계산한 기대 승률입니다(지수 1.83).",
+    defaultSort: { key: "pct", dir: -1 },
+    filters: [{ key: "league", label: "리그", options: [["AL", "아메리칸리그"], ["NL", "내셔널리그"]], all: "전체 리그" }],
+    columns: [
+      { key: "team_id", label: "팀", type: "team", sticky: true },
+      { key: "league", label: "리그", type: "text" },
+      { key: "division", label: "지구", type: "text" },
+      { key: "w", label: "승", type: "number" },
+      { key: "l", label: "패", type: "number" },
+      { key: "pct", label: "승률", type: "rate", heat: "high" },
+      { key: "gb", label: "지구 게임차", type: "text" },
+      { key: "wcgb", label: "와일드카드 게임차", type: "text" },
+      { key: "home", label: "홈", type: "text" },
+      { key: "away", label: "원정", type: "text" },
+      { key: "last10", label: "최근 10", type: "text" },
+      { key: "streak", label: "연속", type: "text" },
+      { key: "rs", label: "득점", type: "number", heat: "high" },
+      { key: "ra", label: "실점", type: "number", heat: "low" },
+      { key: "diff", label: "득실차", type: "signed", heat: "high" },
+      { key: "pyth", label: "피타고리안 승률", type: "rate", heat: "high", desc: "득점과 실점으로 계산한 기대 승률" },
+    ],
+    rows: data.teams.map((team) => ({ ...team, team_id: team.id })),
+  };
+  createTable(root, table, data.byId, { persist: false, search: false, initial: { league: params.get("league") || "" } });
+}
+
+function powerView(view, data) {
+  view.append(
+    el(
+      "p",
+      { class: "lead" },
+      "StatsLab이 직접 계산한 순위입니다. 점수는 승률과 피타고리안 승률(득점·실점으로 계산한 기대 승률)의 평균이며, MLB 공식 파워랭킹이 아닙니다. 변동은 7일 전 대비입니다."
+    ),
+    el("section", { class: "card" }, powerList(data.teams))
+  );
+}
+
+// ---------------------------------------------------------------- 팀 목록
+
+async function teamsPage() {
+  const data = await loadTeams();
+  const divisions = [...new Set(data.teams.map((team) => team.division))];
+  document.querySelector("#team-grid").replaceChildren(
+    ...divisions.map((division) =>
+      el(
+        "section",
+        { class: "division-group" },
+        el("h2", {}, division),
+        el(
+          "div",
+          { class: "team-cards" },
+          data.teams
+            .filter((team) => team.division === division)
+            .sort((a, b) => a.div_rank - b.div_rank)
+            .map((team) =>
+              el(
+                "a",
+                { class: "team-card", href: `team.html?id=${team.id}`, style: { borderTopColor: team.color } },
+                el("span", { class: "team-card-head" }, teamBadge(team, { size: "lg" }), el("strong", {}, team.name), clinchTag(team)),
+                el("span", { class: "record" }, `${team.w}승 ${team.l}패 · 지구 ${team.div_rank}위`),
+                el(
+                  "span",
+                  { class: "team-card-stats" },
+                  el("span", {}, "득실 ", el("b", {}, signed(team.diff))),
+                  el("span", {}, "OPS ", el("b", {}, formatValue({ type: "rate" }, team.ops))),
+                  el("span", {}, "ERA ", el("b", {}, formatValue({ type: "number", digits: 2 }, team.era)))
+                )
+              )
+            )
+        )
+      )
+    )
+  );
+  await tablePage();
+}
+
+// ---------------------------------------------------------------- 팀 상세
+
+async function teamPage() {
+  const id = Number(params.get("id"));
+  const [teamsData, hitters, pitchers, arsenal] = await Promise.all([
+    loadTeams(),
+    loadJson("data/hitters.json"),
+    loadJson("data/pitchers.json"),
+    loadJson("data/arsenal.json"),
+  ]);
+  const team = teamsData.byId.get(id);
+  if (!team) throw new Error("팀을 찾을 수 없습니다. 팀 목록에서 다시 골라 주세요.");
+  document.title = `${team.name} · StatsLab`;
+
+  const all = teamsData.teams;
+  const rankOf = (key, lowerIsBetter = false) => 1 + all.filter((t) => (lowerIsBetter ? t[key] < team[key] : t[key] > team[key])).length;
+
+  document.querySelector("#team-head").replaceChildren(
+    el(
+      "div",
+      { class: "team-head", style: { background: team.color, color: team.text } },
+      el("span", { class: "badge xl", style: { borderColor: team.text, color: team.text } }, team.abbr),
+      el(
+        "div",
+        {},
+        el("p", { class: "team-head-sub" }, `${team.league === "AL" ? "아메리칸리그" : "내셔널리그"} · ${team.division}`),
+        el("h1", {}, team.name),
+        el(
+          "p",
+          { class: "team-head-chips" },
+          el("span", {}, `${team.w}승 ${team.l}패`),
+          el("span", {}, `지구 ${team.div_rank}위`),
+          el("span", {}, `리그 ${team.league_rank}위`),
+          el("span", {}, `파워랭킹 ${team.power_rank}위`),
+          team.clinch ? el("span", {}, CLINCH[team.clinch] || team.clinch) : null
+        )
+      )
+    )
+  );
+
+  document.querySelector("#team-tiles").replaceChildren(
+    tiles([
+      ["승률", formatValue({ type: "rate" }, team.pct), `${team.w}승 ${team.l}패`],
+      ["득점", team.rs, `30팀 중 ${rankOf("rs")}위`],
+      ["실점", team.ra, `적은 순 ${rankOf("ra", true)}위`],
+      ["득실차", signed(team.diff), `피타고리안 승률 ${formatValue({ type: "rate" }, team.pyth)}`],
+      ["팀 OPS", formatValue({ type: "rate" }, team.ops), `30팀 중 ${rankOf("ops")}위`],
+      ["팀 ERA", formatValue({ type: "number", digits: 2 }, team.era), `30팀 중 ${rankOf("era", true)}위`],
+      ["홈", team.home],
+      ["원정", team.away],
+      ["최근 10경기", team.last10, `연속 ${team.streak || "-"}`],
+    ])
+  );
+
+  const teamHitters = hitters.rows.filter((row) => row.team_id === id);
+  const teamPitchers = pitchers.rows.filter((row) => row.team_id === id);
+  const teams = teamsData.byId;
+  document.querySelector("#team-leaders").replaceChildren(
+    leaderCard("홈런", hitters, "hr", teamHitters, teams, null, 3),
+    leaderCard("OPS", hitters, "ops", teamHitters, teams, null, 3),
+    leaderCard("탈삼진", pitchers, "so", teamPitchers, teams, null, 3),
+    leaderCard("ERA", pitchers, "era", teamPitchers, teams, null, 3)
+  );
+
+  const common = { fixed: { team_id: id }, hideColumns: ["team_id", "league"], persist: false };
+  createTable(document.querySelector("#team-hitters"), hitters, teams, { ...common, initial: { qualified: false } });
+  createTable(document.querySelector("#team-pitchers"), pitchers, teams, { ...common, initial: { qualified: false } });
+  createTable(document.querySelector("#team-arsenal"), arsenal, teams, { ...common, initial: { min_pitches: "100" }, limit: 20 });
+}
+
+// ---------------------------------------------------------------- 선수 상세
+
+function percentilePanel(title, row, data, keys, population) {
+  return el(
+    "section",
+    { class: "card" },
+    el("h3", {}, title),
+    el("p", { class: "meta" }, population),
+    el(
+      "ul",
+      { class: "pct-list" },
+      keys.map((key) => {
+        const col = columnOf(data, key);
+        const p = makePercentile(data.rows.map((r) => r[key]), col.heat === "low")(row[key]);
+        return el(
+          "li",
+          { class: "pct-row" },
+          el("span", { class: "pct-label", title: col.desc || null }, col.label),
+          el(
+            "span",
+            { class: "pct-track" },
+            p === null
+              ? el("span", { class: "muted pct-none" }, "기록 없음")
+              : el("span", { class: "pct-fill", style: { width: `${Math.max(p, 3)}%`, background: scaleColor(p) } }, el("span", { class: "pct-dot", style: { background: scaleColor(p) } }, p))
+          ),
+          el("span", { class: "pct-value" }, formatValue(col, row[key]))
+        );
+      })
+    )
+  );
+}
+
+function usageBar(rows) {
+  const list = [...rows].sort((a, b) => b.usage - a.usage);
+  const color = (row) => PITCH_COLORS[row.pitch_code] || "#888888";
+  return el(
+    "div",
+    { class: "usage" },
+    el(
+      "div",
+      { class: "usage-bar", role: "img", "aria-label": `구종 구사율: ${list.map((row) => `${row.pitch} ${row.usage}%`).join(", ")}` },
+      list.map((row) => el("span", { style: { width: `${row.usage}%`, background: color(row) }, title: `${row.pitch} ${row.usage}%` }))
+    ),
+    el(
+      "ul",
+      { class: "usage-legend" },
+      list.map((row) =>
+        el(
+          "li",
+          {},
+          el("span", { class: "dot", style: { background: color(row) } }),
+          `${row.pitch} ${row.usage}%`,
+          isNum(row.velo) ? el("span", { class: "muted" }, ` · ${row.velo.toFixed(1)}km/h`) : null
+        )
+      )
+    )
+  );
+}
+
+async function playerPage() {
+  const id = Number(params.get("id"));
+  const [teamsData, hitters, pitchers, arsenal, meta] = await Promise.all([
+    loadTeams(),
+    loadJson("data/hitters.json"),
+    loadJson("data/pitchers.json"),
+    loadJson("data/arsenal.json"),
+    loadJson("data/meta.json"),
+  ]);
+  const root = document.querySelector("#player");
+  const hitter = hitters.rows.find((row) => row.id === id);
+  const pitcher = pitchers.rows.find((row) => row.id === id);
+  const links = el(
+    "p",
+    { class: "ext-links" },
+    el("a", { href: `https://baseballsavant.mlb.com/savant-player/${id}`, target: "_blank", rel: "noopener" }, "Baseball Savant에서 보기 ↗"),
+    el("a", { href: `https://www.mlb.com/player/${id}`, target: "_blank", rel: "noopener" }, "MLB.com에서 보기 ↗")
+  );
+
+  if (!hitter && !pitcher) {
+    root.replaceChildren(
+      el("h1", {}, "선수 정보"),
+      el("div", { class: "notice" }, `이 선수는 집계 대상(${meta.min_pa}타석 또는 ${meta.min_ip}이닝 이상)이 아니거나 찾을 수 없습니다.`),
+      links
+    );
+    return;
+  }
+
+  const base = hitter || pitcher;
+  const team = teamsData.byId.get(base.team_id);
+  document.title = `${base.name} · StatsLab`;
+  const roles = [hitter && `${hitter.pos}`, pitcher && `${pitcher.role} 투수`].filter(Boolean).join(" · ");
+
+  const sections = [
+    el(
+      "header",
+      { class: "player-head", style: { borderTopColor: team?.color } },
+      avatar(base.name, team, "xl"),
+      el(
+        "div",
+        {},
+        el("h1", {}, base.name),
+        el(
+          "p",
+          { class: "player-meta" },
+          teamBadge(team, { name: true, link: true }),
+          el("span", {}, roles),
+          base.age ? el("span", {}, `${base.age}세`) : null,
+          el("span", {}, base.league === "AL" ? "아메리칸리그" : "내셔널리그")
+        ),
+        links
+      )
+    ),
+  ];
+
+  if (hitter) {
+    sections.push(
+      el("h2", {}, "타격 ", el("span", { class: hitter.qualified ? "chip ok" : "chip" }, hitter.qualified ? "규정 타석 충족" : "규정 타석 미달")),
+      tiles([
+        ["경기", hitter.g],
+        ["타석", hitter.pa],
+        ["타율", fmt(hitters, "avg", hitter)],
+        ["출루율", fmt(hitters, "obp", hitter)],
+        ["장타율", fmt(hitters, "slg", hitter)],
+        ["OPS", fmt(hitters, "ops", hitter)],
+        ["홈런", hitter.hr],
+        ["타점", hitter.rbi],
+        ["도루", hitter.sb],
+        ["wOBA", fmt(hitters, "woba", hitter)],
+      ]),
+      percentilePanel(
+        "백분위 순위",
+        hitter,
+        hitters,
+        ["xwoba", "xba", "xslg", "ev", "max_ev", "barrel", "hard_hit", "sweet", "k_pct", "bb_pct", "sprint"],
+        `${hitters.season} 시즌 ${meta.min_pa}타석 이상 타자 ${hitters.rows.length}명 중 백분위입니다. 100에 가까울수록 상위입니다. (Baseball Savant 공식 백분위와는 대상이 달라 차이가 있을 수 있습니다.)`
+      )
+    );
+  }
+
+  if (pitcher) {
+    const pitches = arsenal.rows.filter((row) => row.id === id);
+    sections.push(
+      el("h2", {}, "투구 ", el("span", { class: pitcher.qualified ? "chip ok" : "chip" }, pitcher.qualified ? "규정 이닝 충족" : "규정 이닝 미달")),
+      tiles([
+        ["경기", pitcher.g],
+        ["선발", pitcher.gs],
+        ["이닝", fmt(pitchers, "ip", pitcher)],
+        ["승-패", `${pitcher.w}-${pitcher.l}`],
+        ["세이브", pitcher.sv],
+        ["ERA", fmt(pitchers, "era", pitcher)],
+        ["WHIP", fmt(pitchers, "whip", pitcher)],
+        ["탈삼진", pitcher.so],
+        ["삼진%", fmt(pitchers, "k_pct", pitcher)],
+        ["볼넷%", fmt(pitchers, "bb_pct", pitcher)],
+      ]),
+      percentilePanel(
+        "백분위 순위",
+        pitcher,
+        pitchers,
+        ["xera", "xwoba", "fb_velo", "k_pct", "bb_pct", "k_bb", "barrel", "hard_hit", "ev"],
+        `${pitchers.season} 시즌 ${meta.min_ip}이닝 이상 투수 ${pitchers.rows.length}명 중 백분위입니다. 100에 가까울수록 상위입니다.`
+      )
+    );
+    if (pitches.length) {
+      const arsenalRoot = el("div");
+      sections.push(el("section", { class: "card" }, el("h3", {}, "구종 구성"), usageBar(pitches), arsenalRoot));
+      createTable(arsenalRoot, arsenal, teamsData.byId, {
+        fixed: { id },
+        hideColumns: ["name", "team_id", "league"],
+        hideFilters: ["pitch", "league", "team_id", "min_pitches"],
+        search: false,
+        persist: false,
+        sortKey: "usage",
+        dir: -1,
+      });
+    }
+  }
+
+  root.replaceChildren(...sections);
+}
+
+// ---------------------------------------------------------------- 실행
+
+const PAGES = {
+  home: homePage,
+  standings: standingsPage,
+  teams: teamsPage,
+  team: teamPage,
+  player: playerPage,
+  table: tablePage,
+};
+
+(PAGES[document.body.dataset.page] || tablePage)().catch((error) => showError(document.querySelector("main"), error));
