@@ -1,7 +1,7 @@
 """MLB 데이터를 받아 public/data/*.json 으로 저장한다. (하루 1회 실행 전제)
 
 출처
-- 팀 순위, 팀 기록, 선수 시즌 기록: MLB Stats API (statsapi.mlb.com)
+- 팀 순위, 팀 기록, 선수 시즌 기록, 경기 일정·결과, 포스트시즌: MLB Stats API (statsapi.mlb.com)
 - 기대 기록, 타구 품질, 스프린트 속도, 구종 기록: Baseball Savant 리더보드 CSV
 
 주의
@@ -21,6 +21,7 @@ import argparse
 import csv
 import io
 import json
+import re
 import sys
 import time
 import urllib.error
@@ -727,6 +728,186 @@ def build_arsenal(season: int, pitchers: dict, speeds: dict[int, dict]) -> dict:
     }
 
 
+# ---------------------------------------------------------------- 일정·포스트시즌
+
+SCHEDULE_PAST_DAYS = 7  # 일정 화면에 싣는 지난 경기 일수
+SCHEDULE_FUTURE_DAYS = 14  # 일정 화면에 싣는 앞으로의 일수
+GAME_TYPES = "R,F,D,L,W"  # 정규시즌, 와일드카드, 디비전 시리즈, 챔피언십 시리즈, 월드시리즈
+POSTSEASON_TYPES = "F,D,L,W"
+ROUND_ORDER = {"F": 0, "D": 1, "L": 2, "W": 3}
+# 연기·취소 사유. 아는 것만 한국어로 옮기고, 모르는 사유는 표시하지 않는다.
+REASON_KO = {
+    "Rain": "우천",
+    "Snow": "눈",
+    "Cold": "추위",
+    "Fog": "안개",
+    "Wind": "강풍",
+    "Lightning": "낙뢰",
+    "Darkness": "일몰",
+    "Power Outage": "정전",
+    "Wet Grounds": "그라운드 사정",
+}
+
+
+def schedule_games(**params) -> list[dict]:
+    data = get_json("schedule", sportId=1, hydrate="probablePitcher,decisions", **params)
+    return [game for day in data.get("dates", []) for game in day.get("games", [])]
+
+
+def game_status(game: dict) -> tuple[str, str]:
+    """경기 상태를 scheduled / live / final / postponed / suspended / cancelled 로 줄인다."""
+    status = game["status"]
+    detail = status.get("detailedState", "")
+    reason = REASON_KO.get(status.get("reason", ""), "")
+    if detail.startswith("Postponed"):
+        return "postponed", reason
+    if detail.startswith("Cancelled"):
+        return "cancelled", reason
+    if detail.startswith("Suspended"):
+        return "suspended", reason
+    state = status.get("abstractGameState")
+    if state == "Final":
+        return "final", ""
+    if state == "Live":
+        return "live", ""
+    return "scheduled", ""
+
+
+def person(ref: dict | None) -> dict | None:
+    return {"id": ref["id"], "name": ref["fullName"]} if ref else None
+
+
+def game_side(side: dict, status: str) -> dict:
+    team = side["team"]
+    row: dict = {"id": team["id"] if team["id"] in TEAMS else None}
+    if row["id"] is None:
+        # 아직 정해지지 않은 팀(예: 챔피언십 시리즈 승자). 이름 대신 자리표시 이름이 온다.
+        row["tbd"] = team.get("name") or "미정"
+    if status in ("final", "live", "suspended") and "score" in side:
+        row["score"] = side["score"]
+    if status in ("scheduled", "live", "postponed") and side.get("probablePitcher"):
+        row["sp"] = person(side["probablePitcher"])
+    return row
+
+
+def game_row(game: dict) -> dict:
+    status, reason = game_status(game)
+    row = {
+        "id": game["gamePk"],
+        "t": game["gameDate"],
+        "type": game["gameType"],
+        "status": status,
+        "away": game_side(game["teams"]["away"], status),
+        "home": game_side(game["teams"]["home"], status),
+    }
+    if reason:
+        row["reason"] = reason
+    if game.get("doubleHeader") in ("Y", "S"):
+        row["dh"] = game.get("gameNumber", 1)
+    if game["gameType"] in ROUND_ORDER:
+        row["no"] = game.get("seriesGameNumber")
+        row["of"] = game.get("gamesInSeries")
+        league = (game.get("seriesDescription") or "")[:2]
+        if league in ("AL", "NL"):
+            row["lg"] = league
+        if game.get("ifNecessary") == "Y":
+            row["ifn"] = True
+    decisions = game.get("decisions") if status == "final" else None
+    if decisions:
+        found = {key: person(decisions.get(name)) for key, name in (("w", "winner"), ("l", "loser"), ("sv", "save"))}
+        row["dec"] = {key: value for key, value in found.items() if value}
+    return row
+
+
+def side_key(side: dict):
+    """팀 구분값. 아직 정해지지 않은 팀은 자리표시 이름으로 구분한다."""
+    team = side["team"]
+    return team["id"] if team["id"] in TEAMS else team.get("name")
+
+
+def slot_key(slot: dict):
+    return slot["id"] if slot["id"] is not None else slot["tbd"]
+
+
+def series_key(game: dict) -> tuple:
+    letter = re.search(r"'([A-Z])'", game.get("description") or "")
+    return (game["gameType"], game.get("seriesDescription"), letter.group(1) if letter else "")
+
+
+def build_series(raw: list[dict]) -> list[dict]:
+    """포스트시즌 경기들을 시리즈별로 묶고, 시리즈 전적을 경기 결과에서 직접 센다."""
+    groups: dict[tuple, list[dict]] = {}
+    for game in raw:
+        # 연기·취소된 경기는 다시 편성된 경기가 따로 있으므로 시리즈에서는 뺀다.
+        if game_status(game)[0] in ("postponed", "cancelled"):
+            continue
+        groups.setdefault(series_key(game), []).append(game)
+
+    series = []
+    for games in groups.values():
+        games.sort(key=lambda g: (g.get("seriesGameNumber") or 0, g["gameDate"]))
+        first = games[0]
+        length = first.get("gamesInSeries") or 7
+        need = length // 2 + 1
+        # 1차전 홈팀이 홈 어드밴티지를 가진 팀이다. 그 팀을 앞에 둔다.
+        slots = [game_side(first["teams"]["home"], "scheduled"), game_side(first["teams"]["away"], "scheduled")]
+        wins = [0, 0]
+        for game in games:
+            if game_status(game)[0] != "final":
+                continue
+            away, home = game["teams"]["away"], game["teams"]["home"]
+            if away.get("score") is None or home.get("score") is None or away["score"] == home["score"]:
+                continue
+            winner = away if away["score"] > home["score"] else home
+            for index, slot in enumerate(slots):
+                if side_key(winner) == slot_key(slot):
+                    wins[index] += 1
+        decided = max(wins) >= need
+        rows = [game_row(game) for game in games if not (decided and game_status(game)[0] == "scheduled")]
+        entry = {
+            "round": first["gameType"],
+            "length": length,
+            "teams": [{**slot, "wins": wins[index]} for index, slot in enumerate(slots)],
+            "winner": slots[wins.index(max(wins))].get("id") if decided else None,
+            "games": rows,
+        }
+        league = (first.get("seriesDescription") or "")[:2]
+        if league in ("AL", "NL"):
+            entry["league"] = league
+        series.append(entry)
+    series.sort(key=lambda s: (ROUND_ORDER[s["round"]], s.get("league", ""), s["games"][0]["t"]))
+    return series
+
+
+def build_schedule(season: int) -> tuple[dict, dict]:
+    # 미국 날짜 기준 오늘. MLB 경기 날짜는 미국 현지 날짜다.
+    today = datetime.now(timezone(timedelta(hours=-8))).date()
+    postseason_raw = schedule_games(season=season, gameTypes=POSTSEASON_TYPES)
+
+    def window(anchor: date) -> list[dict]:
+        return schedule_games(
+            startDate=(anchor - timedelta(days=SCHEDULE_PAST_DAYS)).isoformat(),
+            endDate=(anchor + timedelta(days=SCHEDULE_FUTURE_DAYS)).isoformat(),
+            gameTypes=GAME_TYPES,
+        )
+
+    anchor = today
+    games = window(anchor)
+    if not games and postseason_raw:
+        # 비시즌: 가장 최근 시즌의 마지막 경기 주변을 보여 준다.
+        anchor = date.fromisoformat(max(g["officialDate"] for g in postseason_raw))
+        games = window(anchor)
+    rows = sorted((game_row(g) for g in games), key=lambda r: (r["t"], r["id"]))
+    schedule = {
+        "season": season,
+        "anchor": anchor.isoformat(),
+        "from": (anchor - timedelta(days=SCHEDULE_PAST_DAYS)).isoformat(),
+        "to": (anchor + timedelta(days=SCHEDULE_FUTURE_DAYS)).isoformat(),
+        "games": rows,
+    }
+    return schedule, {"season": season, "series": build_series(postseason_raw)}
+
+
 # ---------------------------------------------------------------- 저장
 
 
@@ -759,6 +940,7 @@ def main() -> int:
         hitters = build_hitters(season, team_games)
         pitchers = build_pitchers(season, team_games, speeds)
         arsenal = build_arsenal(season, pitchers, speeds)
+        schedule, postseason = build_schedule(season)
         if not hitters["rows"] or not pitchers["rows"] or not arsenal["rows"]:
             raise RuntimeError("집계 결과가 비어 있습니다. 기존 데이터를 유지합니다.")
     except (RuntimeError, KeyError, IndexError, ValueError) as error:
@@ -774,6 +956,8 @@ def main() -> int:
         "hitters.json": hitters,
         "pitchers.json": pitchers,
         "arsenal.json": arsenal,
+        "schedule.json": schedule,
+        "postseason.json": postseason,
     }
     # 모두 성공했을 때만 덮어쓴다.
     for name, payload in datasets.items():
@@ -792,7 +976,7 @@ def main() -> int:
         },
     )
     for name, payload in datasets.items():
-        size = len(payload.get("rows", payload.get("teams", [])))
+        size = len(payload.get("rows") or payload.get("teams") or payload.get("games") or payload.get("series") or [])
         print(f"{name}: {size}행")
     return 0
 

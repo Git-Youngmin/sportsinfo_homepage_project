@@ -230,6 +230,15 @@ export function formatKst(iso) {
   return `${part.year}-${part.month}-${part.day} ${hour}:${part.minute} KST`;
 }
 
+const kstDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" });
+const kstDayLabel = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "short" });
+const kstClock = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "numeric", minute: "2-digit", hour12: true });
+
+// 한국 날짜("2026-10-18"), 날짜 이름("10월 18일 (일)"), 시각("오전 9:08")
+export const kstDateKey = (iso) => kstDay.format(new Date(iso));
+export const kstDateLabel = (iso) => kstDayLabel.format(new Date(iso));
+export const kstTime = (iso) => kstClock.format(new Date(iso));
+
 function nextRefresh(now = new Date()) {
   const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), REFRESH_UTC.hour, REFRESH_UTC.minute));
   if (next <= now) next.setUTCDate(next.getUTCDate() + 1);

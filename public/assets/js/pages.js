@@ -1,6 +1,6 @@
 // 페이지별 화면. <body data-page="...">에 맞는 함수를 실행한다.
 
-import { loadJson, loadTeams, el, formatValue, formatKst, colTip, stampPage, teamBadge, teamLogo, avatar, makePercentile, scaleColor, isNum, PITCH_COLORS, showError, OFFICIAL_IMAGES } from "./common.js";
+import { loadJson, loadTeams, el, formatValue, formatKst, colTip, stampPage, teamBadge, teamLogo, avatar, makePercentile, scaleColor, isNum, PITCH_COLORS, showError, OFFICIAL_IMAGES, store, kstDateKey, kstDateLabel, kstTime } from "./common.js";
 import { createTable } from "./table.js";
 
 const params = new URLSearchParams(location.search);
@@ -720,11 +720,291 @@ async function playerPage() {
   root.replaceChildren(...sections);
 }
 
+// ---------------------------------------------------------------- 일정·포스트시즌
+
+const ROUND_KO = { F: "와일드카드 시리즈", D: "디비전 시리즈", L: "챔피언십 시리즈", W: "월드시리즈" };
+const roundName = (round, league) => (league && round !== "W" ? `${league} ${ROUND_KO[round]}` : ROUND_KO[round]);
+const PENDING = new Set(["scheduled", "live"]);
+
+// 한국 날짜 하루를 더하거나 뺀 날짜("YYYY-MM-DD")
+function shiftDay(key, days) {
+  const date = new Date(`${key}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+function dayTag(key) {
+  const today = kstDateKey(new Date().toISOString());
+  if (key === today) return "오늘";
+  if (key === shiftDay(today, 1)) return "내일";
+  if (key === shiftDay(today, -1)) return "어제";
+  return null;
+}
+
+// 팀 칸. 아직 정해지지 않은 팀(예: 챔피언십 시리즈 승자)은 이름 대신 자리표시를 보여 준다.
+function sideTeam(side, teams, name = "short") {
+  const team = side.id ? teams.get(side.id) : null;
+  if (team) return teamBadge(team, { name, link: true });
+  return el("span", { class: "muted" }, `미정${side.tbd ? ` (${side.tbd})` : ""}`);
+}
+
+function playerLink(person, pitcherIds) {
+  return pitcherIds.has(person.id) ? el("a", { href: `player.html?id=${person.id}` }, person.name) : person.name;
+}
+
+function gameWhen(game) {
+  const stale = PENDING.has(game.status) && new Date(game.t).getTime() < Date.now();
+  if (game.status === "final") return el("span", { class: "chip" }, "종료");
+  if (game.status === "postponed") return el("span", { class: "chip warn" }, `연기${game.reason ? ` · ${game.reason}` : ""}`);
+  if (game.status === "cancelled") return el("span", { class: "chip warn" }, `취소${game.reason ? ` · ${game.reason}` : ""}`);
+  if (game.status === "suspended") return el("span", { class: "chip warn" }, "서스펜디드");
+  if (stale) return [el("b", {}, kstTime(game.t)), el("span", { class: "chip warn" }, "결과 반영 대기")];
+  return el("b", {}, kstTime(game.t));
+}
+
+function gameNotes(game, pitcherIds) {
+  const notes = [];
+  if (game.type !== "R") {
+    const needs = game.of ? ` · ${game.of}전 ${Math.floor(game.of / 2) + 1}선승제` : "";
+    notes.push(el("span", { class: "chip ok" }, `${roundName(game.type, game.lg)} ${game.no}차전${game.ifn ? " (필요 시)" : ""}${needs}`));
+  }
+  if (game.dh) notes.push(el("span", { class: "chip" }, `더블헤더 ${game.dh}차전`));
+  if (game.status !== "final" && (game.away.sp || game.home.sp)) {
+    const name = (side) => (side.sp ? playerLink(side.sp, pitcherIds) : "미정");
+    notes.push(el("span", { class: "sp" }, "선발 ", name(game.away), " vs ", name(game.home)));
+  }
+  if (game.dec) {
+    const parts = [["승", game.dec.w], ["패", game.dec.l], ["세", game.dec.sv]].filter(([, who]) => who);
+    notes.push(el("span", { class: "sp" }, parts.flatMap(([label, who], i) => [i ? " · " : "", `${label} `, playerLink(who, pitcherIds)])));
+  }
+  return notes;
+}
+
+function gameCard(game, teams, pitcherIds) {
+  const final = game.status === "final";
+  const awayWon = final && game.away.score > game.home.score;
+  const homeWon = final && game.home.score > game.away.score;
+  const side = (s, won, lost) =>
+    el(
+      "div",
+      { class: ["game-team", won && "win", lost && "lose"].filter(Boolean).join(" ") },
+      sideTeam(s, teams),
+      s.score !== undefined ? el("span", { class: "score" }, s.score) : null
+    );
+  const notes = gameNotes(game, pitcherIds);
+  return el(
+    "div",
+    { class: `game ${game.status}` },
+    el("div", { class: "game-when" }, gameWhen(game)),
+    el("div", { class: "game-teams" }, side(game.away, awayWon, homeWon), side(game.home, homeWon, awayWon)),
+    notes.length ? el("div", { class: "game-notes" }, notes) : null
+  );
+}
+
+function gamesView(view, ctx) {
+  const { teams, schedule, pitcherIds, teamsData } = ctx;
+  const all = schedule.games;
+  const pending = all.filter((game) => PENDING.has(game.status));
+  const state = {
+    team: params.get("team") || store.get("statslab:schedule", {}).team || "",
+    show: params.get("show") === "results" ? "results" : params.get("show") === "upcoming" ? "upcoming" : pending.length ? "upcoming" : "results",
+  };
+  if (state.team && !teams.has(Number(state.team))) state.team = "";
+
+  const select = el("select", {
+    "aria-label": "팀",
+    onchange: () => {
+      state.team = select.value;
+      store.set("statslab:schedule", { team: state.team });
+      draw();
+    },
+  });
+  select.append(el("option", { value: "" }, "전체 팀"));
+  let group = null;
+  for (const team of [...teams.values()].sort((a, b) => a.division_order - b.division_order || a.name.localeCompare(b.name, "ko"))) {
+    if (!group || group.label !== team.division) {
+      group = el("optgroup", { label: team.division });
+      select.append(group);
+    }
+    group.append(el("option", { value: team.id }, team.name));
+  }
+  select.value = state.team;
+
+  const buttons = [["upcoming", "예정"], ["results", "결과"]].map(([key, label]) =>
+    el("button", { type: "button", onclick: () => { state.show = key; draw(); } }, label)
+  );
+  const meta = el("span", { class: "meta" });
+  const list = el("div", { class: "schedule-list" });
+  view.append(
+    el(
+      "div",
+      { class: "toolbar views" },
+      el("label", { class: "field" }, el("span", { class: "field-label" }, "팀"), select),
+      el("div", { class: "segmented", role: "group", "aria-label": "예정과 결과" }, buttons),
+      meta
+    ),
+    list
+  );
+
+  function draw() {
+    buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(state.show === ["upcoming", "results"][i])));
+    const wanted = state.show === "upcoming";
+    const games = all.filter((game) => PENDING.has(game.status) === wanted && (!state.team || game.away.id === Number(state.team) || game.home.id === Number(state.team)));
+    if (!wanted) games.reverse(); // 결과는 최근 경기부터
+
+    meta.textContent = `${games.length.toLocaleString("ko-KR")}경기 · 한국 시간 기준`;
+    if (!games.length) {
+      const empty = wanted ? "예정된 경기가 없습니다." : "표시할 결과가 없습니다.";
+      list.replaceChildren(el("div", { class: "card empty" }, empty, schedule.games.length ? "" : " 지금은 일정이 없는 시기입니다."));
+      return;
+    }
+    const days = new Map();
+    for (const game of games) {
+      const key = kstDateKey(game.t);
+      if (!days.has(key)) days.set(key, []);
+      days.get(key).push(game);
+    }
+    list.replaceChildren(
+      ...[...days].map(([key, dayGames]) =>
+        el(
+          "section",
+          { class: "day" },
+          el("h3", {}, kstDateLabel(dayGames[0].t), dayTag(key) ? el("span", { class: "chip ok" }, dayTag(key)) : null, el("span", { class: "meta" }, `${dayGames.length}경기`)),
+          el("div", { class: "games" }, dayGames.map((game) => gameCard(game, teams, pitcherIds)))
+        )
+      )
+    );
+  }
+  draw();
+  view.append(
+    el(
+      "p",
+      { class: "meta note" },
+      `지난 7일과 앞으로 14일의 경기를 보여 줍니다(미국 현지 날짜 기준으로 받아 한국 시간으로 바꿔 표시). 점수와 결과는 하루 한 번 갱신되므로, 오늘 경기는 다음 갱신 때 반영됩니다.`
+    )
+  );
+}
+
+function seriesStatus(series, teams) {
+  const [a, b] = series.teams;
+  const name = (slot) => (slot.id ? teams.get(slot.id)?.short || slot.id : slot.tbd || "미정");
+  if (series.winner) {
+    const win = a.id === series.winner ? a : b;
+    const lose = win === a ? b : a;
+    return `${name(win)} ${win.wins}-${lose.wins} 시리즈 승리`;
+  }
+  if (a.wins === b.wins) return a.wins ? `${a.wins}-${b.wins} 동률` : "시리즈 시작 전";
+  const lead = a.wins > b.wins ? a : b;
+  const trail = lead === a ? b : a;
+  return `${name(lead)} ${lead.wins}-${trail.wins} 리드`;
+}
+
+function seriesCard(series, ctx) {
+  const { teams } = ctx;
+  const need = Math.floor(series.length / 2) + 1;
+  const maxWins = Math.max(...series.teams.map((slot) => slot.wins));
+  const next = series.games.find((game) => PENDING.has(game.status) && !game.ifn) || series.games.find((game) => PENDING.has(game.status));
+  const row = (slot) =>
+    el(
+      "div",
+      { class: ["series-team", series.winner && series.winner === slot.id && "win", series.winner && series.winner !== slot.id && "lose"].filter(Boolean).join(" ") },
+      sideTeam(slot, teams, "short"),
+      el("span", { class: "wins", title: `${need}승 먼저 하면 시리즈 승리` }, slot.wins)
+    );
+  const detail = el(
+    "details",
+    { class: "series-games" },
+    el("summary", {}, "경기별 보기"),
+    el(
+      "ol",
+      {},
+      series.games.map((game) => {
+        const text = game.status === "final"
+          ? `${teams.get(game.away.id)?.abbr || game.away.tbd} ${game.away.score} : ${game.home.score} ${teams.get(game.home.id)?.abbr || game.home.tbd}`
+          : `${teams.get(game.away.id)?.abbr || game.away.tbd} @ ${teams.get(game.home.id)?.abbr || game.home.tbd}`;
+        return el(
+          "li",
+          { class: game.ifn ? "ifn" : null },
+          el("span", { class: "no" }, `${game.no}차전${game.ifn ? "*" : ""}`),
+          el("span", { class: "when" }, `${kstDateKey(game.t).slice(5).replace("-", "/")}${game.status === "final" ? "" : ` ${kstTime(game.t)}`}`),
+          el("span", { class: "res" }, text)
+        );
+      })
+    )
+  );
+  if (!series.winner) detail.open = true;
+  return el(
+    "article",
+    { class: `series${series.winner ? " done" : ""}` },
+    el("div", { class: "series-head" }, el("span", {}, `${series.length}전 ${need}선승제`), series.winner ? el("span", { class: "chip ok" }, "종료") : maxWins ? el("span", { class: "chip warn" }, "진행 중") : el("span", { class: "chip" }, "예정")),
+    series.teams.map(row),
+    el("p", { class: "series-status" }, seriesStatus(series, teams)),
+    next ? el("p", { class: "meta" }, `다음 경기 ${kstDateLabel(next.t)} ${kstTime(next.t)}${next.ifn ? " (필요 시)" : ""}`) : null,
+    detail
+  );
+}
+
+function postseasonView(view, ctx) {
+  const { postseason, teams } = ctx;
+  if (!postseason.series.length) {
+    view.append(el("div", { class: "card empty" }, "아직 포스트시즌 일정이 나오지 않았습니다. 정규시즌이 끝나면 대진표가 채워집니다."));
+    return;
+  }
+  const finals = postseason.series.find((series) => series.round === "W");
+  if (finals?.winner) {
+    const champion = teams.get(finals.winner);
+    view.append(el("div", { class: "champion" }, el("span", {}, `${postseason.season} 월드시리즈 우승`), champion ? teamBadge(champion, { name: true, size: "lg", link: true }) : null));
+  }
+  const band = (title, items) =>
+    items.length
+      ? el(
+          "section",
+          { class: "bracket-band" },
+          el("h2", {}, title),
+          el(
+            "div",
+            { class: "bracket" },
+            ["F", "D", "L", "W"]
+              .map((round) => [round, items.filter((series) => series.round === round)])
+              .filter(([, list]) => list.length)
+              .map(([round, list]) => el("div", { class: "round" }, el("h3", {}, ROUND_KO[round]), list.map((series) => seriesCard(series, ctx))))
+          )
+        )
+      : null;
+  view.append(
+    band("아메리칸리그 (AL)", postseason.series.filter((series) => series.league === "AL")),
+    band("내셔널리그 (NL)", postseason.series.filter((series) => series.league === "NL")),
+    band("월드시리즈", postseason.series.filter((series) => series.round === "W")),
+    el("p", { class: "meta note" }, "각 시리즈에서 앞에 적힌 팀이 1차전 홈팀입니다. 전적은 경기 결과를 직접 세어 계산했고, 하루 한 번 갱신됩니다. * 표시는 필요할 때만 치르는 경기입니다.")
+  );
+}
+
+async function schedulePage() {
+  const [teamsData, schedule, postseason] = await Promise.all([loadTeams(), loadJson("data/schedule.json"), loadJson("data/postseason.json")]);
+  // 선발·승패 투수 이름은 선수 페이지가 있는 투수(집계 대상)에게만 링크를 건다.
+  const pitcherIds = await loadJson("data/pitchers.json").then((data) => new Set(data.rows.map((row) => row.id))).catch(() => new Set());
+  const ctx = { teams: teamsData.byId, teamsData, schedule, postseason, pitcherIds };
+  const view = document.querySelector("#schedule-view");
+  const tabs = [...document.querySelectorAll("[data-view]")];
+  const renderers = { games: gamesView, postseason: postseasonView };
+
+  const show = (name) => {
+    const key = renderers[name] ? name : "games";
+    tabs.forEach((tab) => tab.setAttribute("aria-selected", String(tab.dataset.view === key)));
+    view.replaceChildren();
+    renderers[key](view, ctx);
+    history.replaceState(null, "", `${location.search}#${key}`);
+  };
+  tabs.forEach((tab) => tab.addEventListener("click", () => show(tab.dataset.view)));
+  show(location.hash.slice(1));
+}
+
 // ---------------------------------------------------------------- 실행
 
 const PAGES = {
   home: homePage,
   standings: standingsPage,
+  schedule: schedulePage,
   teams: teamsPage,
   team: teamPage,
   player: playerPage,
