@@ -312,7 +312,7 @@ function wildcardRace(teamsData) {
       el(
         "table",
         { class: "standings glance" },
-        el("thead", {}, el("tr", {}, el("th", { scope: "col" }, title), el("th", { scope: "col", class: "num" }, "승-패"), el("th", { scope: "col", class: "num" }, "격차"))),
+        el("thead", {}, el("tr", {}, el("th", { scope: "col" }, title), el("th", { scope: "col", class: "num" }, "승-패"), el("th", { scope: "col", class: "num" }, "게임차"))),
         el(
           "tbody",
           {},
@@ -362,7 +362,7 @@ function mainTile(root, ctx, state) {
     } else if (key === "scatter") {
       body.replaceChildren(scatterChart(teamsData.teams));
     } else if (key === "wildcard") {
-      body.replaceChildren(wildcardRace(teamsData), el("p", { class: "meta note" }, "지구 1위가 아닌 팀 중 승률 상위 3팀이 와일드카드로 포스트시즌에 갑니다. 격차는 마지막 진출 자리(경계선)와의 게임차입니다(앞 = 여유, 뒤 = 추격)."));
+      body.replaceChildren(wildcardRace(teamsData), el("p", { class: "meta note" }, "지구 1위가 아닌 팀 중 승률 상위 3팀이 와일드카드로 포스트시즌에 갑니다. 게임차는 마지막 와일드카드 자리(경계선)에 있는 팀 기준입니다(앞 = 여유, 뒤 = 추격)."));
     } else {
       body.replaceChildren(standingsGlance(teamsData), el("p", { class: "meta note" }, "팀 이름 옆 표시는 확정 상황입니다. 자세한 순위(최근 10경기, 득실차 등)는 순위 탭에서 볼 수 있습니다."));
     }
