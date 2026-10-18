@@ -260,30 +260,84 @@ function scatterChart(list) {
   );
 }
 
-function divisionLeaders(teamsData) {
-  return el(
-    "div",
-    { class: "mini-teams" },
-    teamsData.teams
-      .filter((team) => team.div_rank === 1)
-      .map((team) =>
+const LEAGUE_NAME = { AL: "아메리칸리그", NL: "내셔널리그" };
+
+// 지구별 순위를 두 리그로 나눠 한 칸에 보여 준다.
+function standingsGlance(teamsData) {
+  const league = (lg) => {
+    const list = teamsData.teams.filter((team) => team.league === lg);
+    const divisions = [...new Set(list.map((team) => team.division))].sort((x, y) => list.find((t) => t.division === x).division_order - list.find((t) => t.division === y).division_order);
+    return el(
+      "div",
+      { class: "glance-league" },
+      el("h4", {}, LEAGUE_NAME[lg]),
+      divisions.map((division) =>
         el(
-          "a",
-          { class: "mini-team", href: `team.html?id=${team.id}`, style: { borderTopColor: team.color } },
-          el("span", { class: "muted" }, team.division),
-          teamBadge(team, { name: true }),
-          el("span", { class: "record" }, `${team.w}승 ${team.l}패 · 득실 ${signed(team.diff)}`)
+          "table",
+          { class: "standings glance" },
+          el("thead", {}, el("tr", {}, el("th", { scope: "col" }, division), el("th", { scope: "col", class: "num" }, "승-패"), el("th", { scope: "col", class: "num" }, "게임차"))),
+          el(
+            "tbody",
+            {},
+            list
+              .filter((team) => team.division === division)
+              .sort((x, y) => x.div_rank - y.div_rank)
+              .map((team) =>
+                el(
+                  "tr",
+                  {},
+                  el("td", {}, el("span", { class: "team-line" }, teamBadge(team, { name: "short", link: true }), clinchTag(team))),
+                  el("td", { class: "num" }, `${team.w}-${team.l}`),
+                  el("td", { class: "num" }, team.gb)
+                )
+              )
+          )
         )
       )
-  );
+    );
+  };
+  return el("div", { class: "glance-grid" }, league("AL"), league("NL"));
 }
 
-// 큰 칸: 시기에 따라 기본으로 보이는 탭이 다르다(포스트시즌 중에는 트리, 그 밖에는 산점도).
+// 와일드카드 경쟁: 지구 1위가 아닌 팀 중 승률 상위 3팀이 진출권이다.
+function wildcardRace(teamsData) {
+  const gap = (team) => {
+    if (team.wcgb === "-") return "경계선";
+    if (String(team.wcgb).startsWith("+")) return `${String(team.wcgb).slice(1)} 앞`;
+    return `${team.wcgb} 뒤`;
+  };
+  const league = (lg) => {
+    const contenders = teamsData.teams.filter((team) => team.league === lg && team.div_rank > 1).sort((x, y) => x.league_rank - y.league_rank);
+    const block = (title, list, inside) =>
+      el(
+        "table",
+        { class: "standings glance" },
+        el("thead", {}, el("tr", {}, el("th", { scope: "col" }, title), el("th", { scope: "col", class: "num" }, "승-패"), el("th", { scope: "col", class: "num" }, "격차"))),
+        el(
+          "tbody",
+          {},
+          list.map((team) =>
+            el(
+              "tr",
+              { class: inside ? "wc-in" : null },
+              el("td", {}, el("span", { class: "team-line" }, teamBadge(team, { name: "short", link: true }), clinchTag(team))),
+              el("td", { class: "num" }, `${team.w}-${team.l}`),
+              el("td", { class: "num" }, gap(team))
+            )
+          )
+        )
+      );
+    return el("div", { class: "glance-league" }, el("h4", {}, LEAGUE_NAME[lg]), block("와일드카드 진출권 (3팀)", contenders.slice(0, 3), true), block("추격 중", contenders.slice(3, 7), false));
+  };
+  return el("div", { class: "glance-grid" }, league("AL"), league("NL"));
+}
+
+// 큰 칸: 시기에 따라 기본으로 보이는 탭이 다르다(포스트시즌 중에는 트리, 그 밖에는 지구 순위).
 function mainTile(root, ctx, state) {
   const { teamsData, postseason, teams } = ctx;
   const tabs = [];
   if (postseason.series.length) tabs.push(["tree", "포스트시즌 트리"]);
-  tabs.push(["scatter", "팀 득실 산점도"], ["leaders", "지구 1위"]);
+  tabs.push(["standings", "지구 순위"], ["wildcard", "와일드카드"], ["scatter", "득실 산점도"]);
   const body = el("div", { class: "main-body" });
   const buttons = tabs.map(([key, label]) => el("button", { type: "button", onclick: () => show(key) }, label));
   root.replaceChildren(
@@ -307,11 +361,13 @@ function mainTile(root, ctx, state) {
       );
     } else if (key === "scatter") {
       body.replaceChildren(scatterChart(teamsData.teams));
+    } else if (key === "wildcard") {
+      body.replaceChildren(wildcardRace(teamsData), el("p", { class: "meta note" }, "지구 1위가 아닌 팀 중 승률 상위 3팀이 와일드카드로 포스트시즌에 갑니다. 격차는 마지막 진출 자리(경계선)와의 게임차입니다(앞 = 여유, 뒤 = 추격)."));
     } else {
-      body.replaceChildren(divisionLeaders(teamsData), el("p", { class: "meta note" }, "각 지구 1위 팀입니다. 전체 순위는 순위 탭에서 볼 수 있습니다."));
+      body.replaceChildren(standingsGlance(teamsData), el("p", { class: "meta note" }, "팀 이름 옆 표시는 확정 상황입니다. 자세한 순위(최근 10경기, 득실차 등)는 순위 탭에서 볼 수 있습니다."));
     }
   }
-  show(tabs.some(([key]) => key === "tree") && (state.key === "postseason" || state.key === "champion") ? "tree" : "scatter");
+  show(tabs.some(([key]) => key === "tree") && (state.key === "postseason" || state.key === "champion") ? "tree" : "standings");
 }
 
 // 다가오는 경기 / 결과 목록
