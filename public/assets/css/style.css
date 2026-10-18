@@ -865,3 +865,16 @@ table.glance tr.wc-in td { background: var(--accent-soft); }
 .game.today { background: var(--accent-soft); box-shadow: inset 5px 0 0 var(--gold); }
 .mini-game.today { background: var(--accent-soft); box-shadow: inset 4px 0 0 var(--gold); padding-left: 10px; border-radius: 6px; }
 .mini-game.today + .mini-game { border-top-color: transparent; }
+
+/* 매치업 비교: 선수 얼굴 */
+.avatar.md { width: 48px; height: 48px; font-size: 0.9rem; }
+.mu-row.starters { grid-template-columns: minmax(0, 1fr) 2.5em minmax(0, 1fr); padding: 6px 0; }
+.mu-row.starters .mu-vs { text-align: center; color: var(--muted); font-size: 0.85rem; }
+.mu-starter { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 0.88rem; }
+.mu-starter small { display: block; color: var(--muted); font-size: 0.78rem; }
+.mu-row.starters > .mu-starter:first-child { flex-direction: row-reverse; text-align: right; justify-self: stretch; }
+.mu-row.starters > .mu-starter:last-child { justify-self: stretch; }
+.mu-key-team li { display: flex; align-items: center; gap: 10px; }
+.mu-key-team li small { display: block; font-size: 0.78rem; }
+.game-notes .dec { display: inline-flex; align-items: center; gap: 5px; }
+.mu-key-team ul { gap: 8px; }

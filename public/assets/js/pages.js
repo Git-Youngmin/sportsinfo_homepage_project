@@ -1079,7 +1079,9 @@ function gameNotes(game, pitcherIds) {
   }
   if (game.dec) {
     const parts = [["승", game.dec.w], ["패", game.dec.l], ["세", game.dec.sv]].filter(([, who]) => who);
-    notes.push(el("span", { class: "sp" }, parts.flatMap(([label, who], i) => [i ? " · " : "", `${label} `, playerLink(who, pitcherIds)])));
+    notes.push(
+      ...parts.map(([label, who]) => el("span", { class: "dec" }, label, avatar(who.name, null, "sm", who.id), playerLink(who, pitcherIds)))
+    );
   }
   return notes;
 }
@@ -1103,14 +1105,19 @@ function matchupPanel(game, ctx, open) {
   };
   const section = (title) => rows.push(el("div", { class: "mu-sec" }, title));
 
-  const starter = (side) => {
-    if (!side.sp) return "미정";
+  const starter = (side, team) => {
+    if (!side.sp) return el("div", { class: "mu-starter" }, el("div", {}, "선발 미정"));
     const row = ctx.pitchersById.get(side.sp.id);
-    return row ? `${side.sp.name} · 평균자책점 ${era(row.era)}` : `${side.sp.name} (집계 기준 미달)`;
+    return el(
+      "div",
+      { class: "mu-starter" },
+      avatar(side.sp.name, team, "md", side.sp.id),
+      el("div", {}, el("b", {}, playerLink(side.sp, ctx.pitcherIds)), el("small", {}, row ? `평균자책점 ${era(row.era)}` : "정규시즌 집계 기준 미달"))
+    );
   };
   if (isToday(game) && (a.side.sp || b.side.sp)) {
     section("선발투수");
-    rows.push(el("div", { class: "mu-row text" }, el("span", {}, starter(a.side)), el("span", { class: "mu-vs" }, "vs"), el("span", {}, starter(b.side))));
+    rows.push(el("div", { class: "mu-row starters" }, starter(a.side, a.team), el("span", { class: "mu-vs" }, "vs"), starter(b.side, b.team)));
   }
   if (a.ps && b.ps) {
     section(`포스트시즌 (${a.ps.g}경기 · ${b.ps.g}경기)`);
@@ -1123,6 +1130,8 @@ function matchupPanel(game, ctx, open) {
   metric("팀 OPS", a.team.ops, b.team.ops, "high", rate);
   metric("팀 평균자책점", a.team.era, b.team.era, "low", era);
 
+  const keyPlayer = (row, team, role, stats) =>
+    el("li", {}, avatar(row.name, team, "md", row.id), el("div", {}, el("a", { href: `player.html?id=${row.id}` }, row.name), el("small", {}, `${role} · ${stats}`)));
   const key = (team) => {
     const topHitters = (ctx.hittersByTeam.get(team.id) || []).slice(0, 2);
     const ace = (ctx.pitchersByTeam.get(team.id) || [])[0];
@@ -1133,8 +1142,8 @@ function matchupPanel(game, ctx, open) {
       el(
         "ul",
         {},
-        topHitters.map((row) => el("li", {}, el("a", { href: `player.html?id=${row.id}` }, row.name), ` 타자 · OPS ${rate(row.ops)} · 홈런 ${row.hr}`)),
-        ace ? el("li", {}, el("a", { href: `player.html?id=${ace.id}` }, ace.name), ` 선발 · 평균자책점 ${era(ace.era)} · 탈삼진 ${ace.so}`) : null
+        topHitters.map((row) => keyPlayer(row, team, "타자", `OPS ${rate(row.ops)} · 홈런 ${row.hr}`)),
+        ace ? keyPlayer(ace, team, "선발", `평균자책점 ${era(ace.era)} · 탈삼진 ${ace.so}`) : null
       )
     );
   };
