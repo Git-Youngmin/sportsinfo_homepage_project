@@ -879,6 +879,33 @@ def build_series(raw: list[dict]) -> list[dict]:
     return series
 
 
+def to_float(value):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def postseason_team_stats(season: int) -> dict[str, dict]:
+    """포스트시즌에 나온 팀들의 팀 전체 타격·투구 합계(경기 비교 화면용). 포스트시즌 경기가 없으면 비어 있다."""
+    stats: dict[int, dict] = {}
+    for group, fields in (
+        ("hitting", {"g": "gamesPlayed", "avg": "avg", "obp": "obp", "slg": "slg", "ops": "ops", "hr": "homeRuns", "r": "runs"}),
+        ("pitching", {"era": "era", "whip": "whip"}),
+    ):
+        data = get_json("teams/stats", season=season, sportIds=1, stats="season", group=group, gameType="P")
+        for split in (data.get("stats") or [{}])[0].get("splits", []):
+            team_id = split["team"]["id"]
+            if team_id not in TEAMS:
+                continue
+            row = stats.setdefault(team_id, {})
+            for key, source in fields.items():
+                value = to_float(split["stat"].get(source))
+                if value is not None:
+                    row[key] = int(value) if key in ("g", "hr", "r") else value
+    return {str(team_id): row for team_id, row in sorted(stats.items())}
+
+
 def build_schedule(season: int) -> tuple[dict, dict]:
     # 미국 날짜 기준 오늘. MLB 경기 날짜는 미국 현지 날짜다.
     today = datetime.now(timezone(timedelta(hours=-8))).date()
@@ -905,7 +932,8 @@ def build_schedule(season: int) -> tuple[dict, dict]:
         "to": (anchor + timedelta(days=SCHEDULE_FUTURE_DAYS)).isoformat(),
         "games": rows,
     }
-    return schedule, {"season": season, "series": build_series(postseason_raw)}
+    postseason = {"season": season, "series": build_series(postseason_raw), "team_stats": postseason_team_stats(season)}
+    return schedule, postseason
 
 
 # ---------------------------------------------------------------- 저장

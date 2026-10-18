@@ -1061,6 +1061,7 @@ function gameWhen(game) {
   if (game.status === "postponed") return el("span", { class: "chip warn" }, `연기${game.reason ? ` · ${game.reason}` : ""}`);
   if (game.status === "cancelled") return el("span", { class: "chip warn" }, `취소${game.reason ? ` · ${game.reason}` : ""}`);
   if (game.status === "suspended") return el("span", { class: "chip warn" }, "서스펜디드");
+  if (game.status === "live") return [el("b", {}, kstTime(game.t)), el("span", { class: "chip warn", title: "하루 한 번 갱신하는 시점의 점수입니다" }, "진행 중 · 갱신 시점 점수")];
   if (stale) return [el("b", {}, kstTime(game.t)), el("span", { class: "chip warn" }, "결과 반영 대기")];
   return el("b", {}, kstTime(game.t));
 }
@@ -1083,7 +1084,79 @@ function gameNotes(game, pitcherIds) {
   return notes;
 }
 
-function gameCard(game, teams, pitcherIds) {
+// 경기 아래의 매치업 비교: 팀 전체 기록(포스트시즌·정규시즌), 선발투수, 키 플레이어
+function matchupPanel(game, ctx, open) {
+  const { teams, postseason, hitters, pitchers } = ctx;
+  if (!PENDING.has(game.status) || !hitters || !game.away.id || !game.home.id) return null;
+  const sides = [game.away, game.home].map((side) => ({ side, team: teams.get(side.id), ps: postseason?.team_stats?.[side.id] }));
+  const [a, b] = sides;
+  if (!a.team || !b.team) return null;
+  const rate = (v) => formatValue({ type: "rate" }, v);
+  const era = (v) => formatValue({ type: "number", digits: 2 }, v);
+
+  const rows = [];
+  const metric = (label, x, y, better, format) => {
+    const bothNum = isNum(x) && isNum(y) && x !== y;
+    const xWins = bothNum && (better === "high" ? x > y : x < y);
+    const yWins = bothNum && !xWins;
+    rows.push(el("div", { class: "mu-row" }, el("b", { class: xWins ? "better" : null }, isNum(x) ? format(x) : "-"), el("span", {}, label), el("b", { class: yWins ? "better" : null }, isNum(y) ? format(y) : "-")));
+  };
+  const section = (title) => rows.push(el("div", { class: "mu-sec" }, title));
+
+  const starter = (side) => {
+    if (!side.sp) return "미정";
+    const row = ctx.pitchersById.get(side.sp.id);
+    return row ? `${side.sp.name} · 평균자책점 ${era(row.era)}` : `${side.sp.name} (집계 기준 미달)`;
+  };
+  if (a.side.sp || b.side.sp) {
+    section("선발투수");
+    rows.push(el("div", { class: "mu-row text" }, el("span", {}, starter(a.side)), el("span", { class: "mu-vs" }, "vs"), el("span", {}, starter(b.side))));
+  }
+  if (a.ps && b.ps) {
+    section(`포스트시즌 (${a.ps.g}경기 · ${b.ps.g}경기)`);
+    metric("팀 타율", a.ps.avg, b.ps.avg, "high", rate);
+    metric("팀 OPS", a.ps.ops, b.ps.ops, "high", rate);
+    metric("팀 평균자책점", a.ps.era, b.ps.era, "low", era);
+  }
+  section("정규시즌");
+  metric("팀 타율", a.team.avg, b.team.avg, "high", rate);
+  metric("팀 OPS", a.team.ops, b.team.ops, "high", rate);
+  metric("팀 평균자책점", a.team.era, b.team.era, "low", era);
+
+  const key = (team) => {
+    const topHitters = (ctx.hittersByTeam.get(team.id) || []).slice(0, 2);
+    const ace = (ctx.pitchersByTeam.get(team.id) || [])[0];
+    return el(
+      "div",
+      { class: "mu-key-team" },
+      el("h5", {}, teamBadge(team, { name: "short" })),
+      el(
+        "ul",
+        {},
+        topHitters.map((row) => el("li", {}, el("a", { href: `player.html?id=${row.id}` }, row.name), ` 타자 · OPS ${rate(row.ops)} · 홈런 ${row.hr}`)),
+        ace ? el("li", {}, el("a", { href: `player.html?id=${ace.id}` }, ace.name), ` 선발 · 평균자책점 ${era(ace.era)} · 탈삼진 ${ace.so}`) : null
+      )
+    );
+  };
+
+  const details = el(
+    "details",
+    { class: "matchup-detail" },
+    el("summary", {}, "매치업 비교 · 키 플레이어"),
+    el(
+      "div",
+      { class: "mu-table" },
+      el("div", { class: "mu-row head" }, teamBadge(a.team, { name: "short" }), el("span", {}, ""), teamBadge(b.team, { name: "short" })),
+      rows
+    ),
+    el("div", { class: "mu-key" }, el("h4", {}, "키 플레이어 (정규시즌 기록 기준)"), el("div", { class: "mu-key-grid" }, key(a.team), key(b.team)))
+  );
+  details.open = open;
+  return details;
+}
+
+function gameCard(game, ctx, open = false) {
+  const { teams, pitcherIds } = ctx;
   const final = game.status === "final";
   const awayWon = final && game.away.score > game.home.score;
   const homeWon = final && game.home.score > game.away.score;
@@ -1107,13 +1180,14 @@ function gameCard(game, teams, pitcherIds) {
         middle,
         el("div", { class: `mu-team home${awayWon ? " lose" : ""}${homeWon ? " win" : ""}` }, sideTeam(game.home, teams))
       ),
-      notes.length ? el("div", { class: "game-notes" }, notes) : null
+      notes.length ? el("div", { class: "game-notes" }, notes) : null,
+      matchupPanel(game, ctx, open)
     )
   );
 }
 
 function gamesView(view, ctx) {
-  const { teams, schedule, pitcherIds, teamsData } = ctx;
+  const { teams, schedule } = ctx;
   const all = schedule.games;
   const pending = all.filter((game) => PENDING.has(game.status));
   const state = {
@@ -1175,13 +1249,14 @@ function gamesView(view, ctx) {
       if (!days.has(key)) days.set(key, []);
       days.get(key).push(game);
     }
+    const firstDay = [...days.keys()][0];
     list.replaceChildren(
       ...[...days].map(([key, dayGames]) =>
         el(
           "section",
           { class: "day" },
           el("h3", {}, kstDateLabel(dayGames[0].t), dayTag(key) ? el("span", { class: "chip ok" }, dayTag(key)) : null, el("span", { class: "meta" }, `${dayGames.length}경기`)),
-          el("div", { class: "games" }, dayGames.map((game) => gameCard(game, teams, pitcherIds)))
+          el("div", { class: "games" }, dayGames.map((game) => gameCard(game, ctx, wanted && key === firstDay && dayGames.length <= 3)))
         )
       )
     );
@@ -1268,13 +1343,13 @@ function treeCard(series, teams, compact, onSelect) {
 const seriesId = (series) => `${series.round}-${series.league || "X"}-${series.games[0]?.id}`;
 
 function seriesDetail(series, ctx) {
-  const { teams, pitcherIds } = ctx;
+  const { teams } = ctx;
   const need = Math.floor(series.length / 2) + 1;
   return el(
     "section",
     { class: "series-detail" },
     el("h3", {}, roundName(series.round, series.league), el("span", { class: "meta" }, ` ${series.length}전 ${need}선승제 · ${seriesStatus(series, teams)}`)),
-    el("div", { class: "games" }, series.games.map((game) => gameCard(game, teams, pitcherIds)))
+    el("div", { class: "games" }, series.games.map((game) => gameCard(game, ctx)))
   );
 }
 
@@ -1379,8 +1454,24 @@ function postseasonView(view, ctx) {
 async function schedulePage() {
   const [teamsData, schedule, postseason] = await Promise.all([loadTeams(), loadJson("data/schedule.json"), loadJson("data/postseason.json")]);
   // 선발·승패 투수 이름은 선수 페이지가 있는 투수(집계 대상)에게만 링크를 건다.
-  const pitcherIds = await loadJson("data/pitchers.json").then((data) => new Set(data.rows.map((row) => row.id))).catch(() => new Set());
-  const ctx = { teams: teamsData.byId, teamsData, schedule, postseason, pitcherIds };
+  const [hitters, pitchers] = await Promise.all([loadJson("data/hitters.json").catch(() => null), loadJson("data/pitchers.json").catch(() => null)]);
+  const pitcherRows = pitchers?.rows || [];
+  const byTeam = (rows, key, lowerIsBetter) => {
+    const map = new Map();
+    for (const row of sortedBy(rows, key, lowerIsBetter)) map.set(row.team_id, [...(map.get(row.team_id) || []), row]);
+    return map;
+  };
+  const ctx = {
+    teams: teamsData.byId,
+    teamsData,
+    schedule,
+    postseason,
+    hitters,
+    pitcherIds: new Set(pitcherRows.map((row) => row.id)),
+    pitchersById: new Map(pitcherRows.map((row) => [row.id, row])),
+    hittersByTeam: byTeam((hitters?.rows || []).filter((row) => row.qualified), "ops", false),
+    pitchersByTeam: byTeam(pitcherRows.filter((row) => row.qualified && row.role === "선발"), "era", true),
+  };
   const view = document.querySelector("#schedule-view");
   const tabs = [...document.querySelectorAll("[data-view]")];
   const renderers = { games: gamesView, postseason: postseasonView };
