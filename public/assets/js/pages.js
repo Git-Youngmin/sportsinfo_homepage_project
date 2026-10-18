@@ -379,7 +379,7 @@ function upcomingTile(root, ctx) {
     const final = game.status === "final";
     const awayWon = final && game.away.score > game.home.score;
     const homeWon = final && game.home.score > game.away.score;
-    const note = game.status !== "final" && (game.away.sp || game.home.sp) ? `선발 ${game.away.sp?.name || "미정"} vs ${game.home.sp?.name || "미정"}` : gameLabel(game);
+    const note = game.status !== "final" && isToday(game) && (game.away.sp || game.home.sp) ? `선발 ${game.away.sp?.name || "미정"} vs ${game.home.sp?.name || "미정"}` : gameLabel(game);
     return el(
       "a",
       { class: `mini-game${isToday(game) ? " today" : ""}`, href: "schedule.html" },
@@ -1073,7 +1073,7 @@ function gameNotes(game, pitcherIds) {
     notes.push(el("span", { class: "chip ok" }, `${roundName(game.type, game.lg)} ${game.no}차전${game.ifn ? " (필요 시)" : ""}${needs}`));
   }
   if (game.dh) notes.push(el("span", { class: "chip" }, `더블헤더 ${game.dh}차전`));
-  if (game.status !== "final" && (game.away.sp || game.home.sp)) {
+  if (game.status !== "final" && isToday(game) && (game.away.sp || game.home.sp)) {
     const name = (side) => (side.sp ? playerLink(side.sp, pitcherIds) : "미정");
     notes.push(el("span", { class: "sp" }, "선발 ", name(game.away), " vs ", name(game.home)));
   }
@@ -1108,7 +1108,7 @@ function matchupPanel(game, ctx, open) {
     const row = ctx.pitchersById.get(side.sp.id);
     return row ? `${side.sp.name} · 평균자책점 ${era(row.era)}` : `${side.sp.name} (집계 기준 미달)`;
   };
-  if (a.side.sp || b.side.sp) {
+  if (isToday(game) && (a.side.sp || b.side.sp)) {
     section("선발투수");
     rows.push(el("div", { class: "mu-row text" }, el("span", {}, starter(a.side)), el("span", { class: "mu-vs" }, "vs"), el("span", {}, starter(b.side))));
   }
