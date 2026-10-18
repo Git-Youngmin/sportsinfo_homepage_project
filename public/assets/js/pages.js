@@ -437,7 +437,7 @@ function setupSearch(input, box, ctx, hitters, pitchers) {
     const foundPeople = [...people.values()].map((item) => [rank(item.key, q), item]).filter(([r]) => r < 9).sort((a, b) => a[0] - b[0] || a[1].name.localeCompare(b[1].name)).slice(0, 6);
     return [
       ...foundTeams.map(([, item]) => ({ href: `team.html?id=${item.team.id}`, node: teamBadge(item.team, { name: true }) })),
-      ...foundPeople.map(([, item]) => ({ href: `player.html?id=${item.id}`, node: [el("span", { class: "who" }, item.name), teamBadge(teams.get(item.team_id), { name: "abbr" })] })),
+      ...foundPeople.map(([, item]) => ({ href: `player.html?id=${item.id}`, node: [el("span", { class: "who-line" }, avatar(item.name, teams.get(item.team_id), "sm", item.id), el("span", { class: "who" }, item.name)), teamBadge(teams.get(item.team_id), { name: "abbr" })] })),
     ];
   }
   function draw() {
@@ -514,6 +514,7 @@ async function homePage() {
           {},
           el("span", { class: "rank" }, i + 1),
           el("span", { class: "pitch-chip", style: { background: PITCH_COLORS[row.pitch_code] || "#888" } }, row.pitch),
+          avatar(row.name, teams.get(row.team_id), "sm", row.id),
           el("span", { class: "who" }, el("a", { href: `player.html?id=${row.id}` }, row.name), teamBadge(teams.get(row.team_id), { name: "short" })),
           el("span", { class: "value" }, fmt(arsenal, "rv100", row), el("small", {}, ` 헛스윙 ${fmt(arsenal, "whiff", row)}%`))
         )
@@ -1074,8 +1075,9 @@ function gameNotes(game, pitcherIds) {
   }
   if (game.dh) notes.push(el("span", { class: "chip" }, `더블헤더 ${game.dh}차전`));
   if (game.status !== "final" && isToday(game) && (game.away.sp || game.home.sp)) {
-    const name = (side) => (side.sp ? playerLink(side.sp, pitcherIds) : "미정");
-    notes.push(el("span", { class: "sp" }, "선발 ", name(game.away), " vs ", name(game.home)));
+    const starter = (side) =>
+      side.sp ? el("span", { class: "dec" }, avatar(side.sp.name, null, "sm", side.sp.id), playerLink(side.sp, pitcherIds)) : el("span", {}, "미정");
+    notes.push(el("span", { class: "dec" }, "선발", starter(game.away), "vs", starter(game.home)));
   }
   if (game.dec) {
     const parts = [["승", game.dec.w], ["패", game.dec.l], ["세", game.dec.sv]].filter(([, who]) => who);

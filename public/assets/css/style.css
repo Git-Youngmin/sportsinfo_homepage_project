@@ -878,3 +878,9 @@ table.glance tr.wc-in td { background: var(--accent-soft); }
 .mu-key-team li small { display: block; font-size: 0.78rem; }
 .game-notes .dec { display: inline-flex; align-items: center; gap: 5px; }
 .mu-key-team ul { gap: 8px; }
+
+/* 작은 얼굴: 표·검색·목록 */
+.avatar.xs { width: 24px; height: 24px; font-size: 0.55rem; }
+.player-cell { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.search-item .who-line { display: inline-flex; align-items: center; gap: 8px; }
+.leader-list.pitches li .avatar { margin-right: 2px; }

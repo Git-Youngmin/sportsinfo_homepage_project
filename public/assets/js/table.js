@@ -11,7 +11,7 @@
 //   hideFilters  화면에서 뺄 필터 (적용도 하지 않음)
 //   search       false면 검색창을 숨김
 
-import { el, formatValue, formatKst, colTip, teamBadge, store, makePercentile, heatColor, NUMERIC_TYPES } from "./common.js";
+import { el, formatValue, formatKst, colTip, teamBadge, avatar, store, makePercentile, heatColor, NUMERIC_TYPES } from "./common.js";
 
 const isMissing = (value) => value === null || value === undefined || value === "";
 
@@ -245,7 +245,7 @@ export function createTable(root, data, teams, options = {}) {
     const numeric = NUMERIC_TYPES.has(col.type);
     const td = el("td", { class: [col.sticky && "sticky", numeric && "num"].filter(Boolean).join(" ") || null });
     const value = row[col.key];
-    if (col.type === "player") td.append(el("a", { href: `player.html?id=${row.id}` }, value));
+    if (col.type === "player") td.append(el("span", { class: "player-cell" }, avatar(value, teams?.get(row.team_id), "xs", row.id), el("a", { href: `player.html?id=${row.id}` }, value)));
     else if (col.type === "team") td.append(teamBadge(teams?.get(value), { name: "short", link: true }));
     else td.textContent = formatValue(col, value);
     if (scorers[col.key]) {

@@ -119,7 +119,7 @@ export function avatar(name, team, size = "", playerId = null) {
   const box = el("span", { class: `avatar ${size}`.trim(), style, "aria-hidden": "true" }, initials);
   if (OFFICIAL_IMAGES && playerId) {
     const photo = el("img", {
-      src: headshotUrl(playerId, size === "xl" ? 240 : 96),
+      src: headshotUrl(playerId, size === "xl" ? 240 : size === "xs" ? 60 : 96),
       alt: "",
       loading: "lazy",
       decoding: "async",
