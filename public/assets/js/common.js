@@ -101,7 +101,7 @@ export function teamLogo(team, { size = "", label = true, dark = true } = {}) {
 export function teamBadge(team, { name = false, link = false, size = "" } = {}) {
   if (!team) return el("span", { class: "muted" }, "-");
   const mark = OFFICIAL_IMAGES ? teamLogo(team, { size, label: !name }) : colorBadge(team, size);
-  const content = name ? [mark, el("span", { class: "team-name" }, name === "short" ? team.short : team.name)] : [mark];
+  const content = name ? [mark, el("span", { class: "team-name" }, name === "short" ? team.short : name === "abbr" ? team.abbr : team.name)] : [mark];
   return link
     ? el("a", { class: "team-cell", href: `team.html?id=${team.id}` }, content)
     : el("span", { class: "team-cell" }, content);

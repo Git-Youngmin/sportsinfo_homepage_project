@@ -154,15 +154,278 @@ async function tablePage() {
 
 // ---------------------------------------------------------------- 홈
 
+// ---------------------------------------------------------------- 홈
+
+const ROUND_SHORT = { F: "와일드카드", D: "디비전", L: "챔피언십", W: "월드시리즈" };
+const DAY = 864e5;
+
+// 데이터를 보고 지금이 어떤 시기인지 정한다. 홈의 큰 칸과 상태 문구가 이에 따라 바뀐다.
+function seasonState(postseason) {
+  const series = postseason.series;
+  if (!series.length) return { key: "regular", label: "정규시즌" };
+  const games = series.flatMap((s) => s.games);
+  const times = games.map((g) => Date.parse(g.t));
+  const finalTimes = games.filter((g) => g.status === "final").map((g) => Date.parse(g.t));
+  const finals = series.find((s) => s.round === "W");
+  if (finals?.winner) {
+    return Date.now() - Math.max(...finalTimes) < 30 * DAY ? { key: "champion", label: "월드시리즈 종료", winner: finals.winner } : { key: "offseason", label: "비시즌" };
+  }
+  if (finalTimes.length || Math.min(...times) - Date.now() < 14 * DAY) return { key: "postseason", label: "포스트시즌 진행 중" };
+  return { key: "regular", label: "정규시즌" };
+}
+
+const dayLabel = (game) => dayTag(kstDateKey(game.t)) || kstDateKey(game.t).slice(5).replace("-", "/");
+
+function gameLabel(game) {
+  if (game.type === "R") return "정규시즌";
+  return [game.lg, ROUND_SHORT[game.type], `${game.no}차전`].filter(Boolean).join(" ");
+}
+
+// 전광판: 최근 결과와 앞으로의 경기를 한 줄로 이어 보여 준다.
+function scoreboard(schedule, teams) {
+  const finals = schedule.games.filter((game) => game.status === "final").slice(-6);
+  const pending = schedule.games.filter((game) => PENDING.has(game.status)).slice(0, 8);
+  const chip = (game, first) => {
+    const final = game.status === "final";
+    const away = abbrOf(game.away, teams);
+    const home = abbrOf(game.home, teams);
+    const awayWon = final && game.away.score > game.home.score;
+    const homeWon = final && game.home.score > game.away.score;
+    return el(
+      "a",
+      { class: `board-chip${first ? " next" : ""}${final ? " final" : ""}`, href: "schedule.html" },
+      el("small", {}, `${dayLabel(game)} · ${gameLabel(game)}`),
+      final
+        ? el("span", {}, el("b", { class: awayWon ? "won" : null }, `${away} ${game.away.score}`), " : ", el("b", { class: homeWon ? "won" : null }, `${game.home.score} ${home}`))
+        : el("span", {}, el("b", {}, kstTime(game.t)), ` ${away} @ ${home}`)
+    );
+  };
+  const chips = [...finals.map((game) => chip(game, false)), ...pending.map((game, i) => chip(game, i === 0))];
+  const strip = el("div", { class: "board-strip" }, chips.length ? chips : el("span", { class: "board-empty" }, "표시할 경기가 없습니다. 지금은 일정이 없는 시기입니다."));
+  const board = el("div", { class: "board" }, el("span", { class: "board-label" }, "전광판"), strip, el("a", { class: "board-more", href: "schedule.html" }, "전체 일정 ›"));
+  // 가장 가까운 예정 경기가 보이도록 옮긴다(바로 앞 결과 하나가 함께 보인다).
+  requestAnimationFrame(() => {
+    const next = strip.querySelector(".next");
+    if (next) strip.scrollLeft = Math.max(0, next.offsetLeft - strip.offsetLeft - 130);
+  });
+  return board;
+}
+
+// 팀 득점·실점 산점도. 오른쪽 위일수록 득점이 많고 실점이 적은 팀이다.
+function scatterChart(list) {
+  const domain = (values) => {
+    const lo = Math.floor((Math.min(...values) - 10) / 50) * 50;
+    const hi = Math.ceil((Math.max(...values) + 10) / 50) * 50;
+    return [lo, hi];
+  };
+  const [xLo, xHi] = domain(list.map((team) => team.rs));
+  const [yLo, yHi] = domain(list.map((team) => team.ra));
+  const px = (v) => ((v - xLo) / (xHi - xLo)) * 100;
+  const py = (v) => ((v - yLo) / (yHi - yLo)) * 100; // 실점이 적을수록 위
+  const avgRs = list.reduce((sum, team) => sum + team.rs, 0) / list.length;
+  const avgRa = list.reduce((sum, team) => sum + team.ra, 0) / list.length;
+  const ticks = (lo, hi) => Array.from({ length: Math.floor((hi - lo) / 50) + 1 }, (_, i) => lo + i * 50).filter((v) => (v - lo) % 100 === 0 || hi - lo <= 200);
+  const lineLo = Math.max(xLo, yLo);
+  const lineHi = Math.min(xHi, yHi);
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 100 100");
+  svg.setAttribute("preserveAspectRatio", "none");
+  svg.setAttribute("class", "sc-lines");
+  svg.innerHTML = [
+    ...ticks(xLo, xHi).map((v) => `<line class="grid" x1="${px(v)}" x2="${px(v)}" y1="0" y2="100"/>`),
+    ...ticks(yLo, yHi).map((v) => `<line class="grid" x1="0" x2="100" y1="${py(v)}" y2="${py(v)}"/>`),
+    `<line class="avg" x1="${px(avgRs)}" x2="${px(avgRs)}" y1="0" y2="100"/>`,
+    `<line class="avg" x1="0" x2="100" y1="${py(avgRa)}" y2="${py(avgRa)}"/>`,
+    lineLo < lineHi ? `<line class="even" x1="${px(lineLo)}" y1="${py(lineLo)}" x2="${px(lineHi)}" y2="${py(lineHi)}"/>` : "",
+  ].join("");
+  const plot = el(
+    "div",
+    { class: "sc-plot" },
+    svg,
+    ...ticks(xLo, xHi).map((v) => el("span", { class: "sc-tick x", style: { left: `${px(v)}%` } }, v)),
+    ...ticks(yLo, yHi).map((v) => el("span", { class: "sc-tick y", style: { top: `${py(v)}%` } }, v)),
+    lineLo < lineHi ? el("span", { class: "sc-evenlabel", style: { left: `${px(lineHi)}%`, top: `${py(lineHi)}%` } }, "득점 = 실점") : null,
+    el("span", { class: "sc-corner tr" }, "득점 많고 실점 적음"),
+    el("span", { class: "sc-corner bl" }, "득점 적고 실점 많음"),
+    ...list.map((team) =>
+      el("span", { class: "sc-dot", style: { left: `${px(team.rs)}%`, top: `${py(team.ra)}%` }, title: `${team.name} · 득점 ${team.rs} · 실점 ${team.ra} · ${team.w}승 ${team.l}패` }, teamBadge(team, { link: true }))
+    )
+  );
+  return el(
+    "div",
+    { class: "scatter" },
+    el("p", { class: "sc-caption" }, "가로: 득점 (많을수록 오른쪽) · 세로: 실점 (적을수록 위)"),
+    plot,
+    el("p", { class: "meta note" }, "점 하나가 한 팀입니다(누르면 팀 페이지). 점선은 리그 평균, 대각선은 득점과 실점이 같은 선이라 그 오른쪽 위에 있는 팀은 득점이 실점보다 많습니다.")
+  );
+}
+
+function divisionLeaders(teamsData) {
+  return el(
+    "div",
+    { class: "mini-teams" },
+    teamsData.teams
+      .filter((team) => team.div_rank === 1)
+      .map((team) =>
+        el(
+          "a",
+          { class: "mini-team", href: `team.html?id=${team.id}`, style: { borderTopColor: team.color } },
+          el("span", { class: "muted" }, team.division),
+          teamBadge(team, { name: true }),
+          el("span", { class: "record" }, `${team.w}승 ${team.l}패 · 득실 ${signed(team.diff)}`)
+        )
+      )
+  );
+}
+
+// 큰 칸: 시기에 따라 기본으로 보이는 탭이 다르다(포스트시즌 중에는 트리, 그 밖에는 산점도).
+function mainTile(root, ctx, state) {
+  const { teamsData, postseason, teams } = ctx;
+  const tabs = [];
+  if (postseason.series.length) tabs.push(["tree", "포스트시즌 트리"]);
+  tabs.push(["scatter", "팀 득실 산점도"], ["leaders", "지구 1위"]);
+  const body = el("div", { class: "main-body" });
+  const buttons = tabs.map(([key, label]) => el("button", { type: "button", onclick: () => show(key) }, label));
+  root.replaceChildren(
+    el("div", { class: "tile-head" }, el("div", { class: "segmented", role: "group", "aria-label": "큰 칸 보기" }, buttons), el("a", { class: "more-link", href: "schedule.html#postseason" }, "일정 탭에서 크게 보기 ›")),
+    body
+  );
+  const moreLink = root.querySelector(".more-link");
+
+  function show(key) {
+    buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(tabs[i][0] === key)));
+    moreLink.hidden = key !== "tree";
+    if (key === "tree") {
+      const built = buildTree(postseason.series, ctx, { compact: true, onSelect: () => (location.href = "schedule.html#postseason") });
+      const champion = state.winner ? teams.get(state.winner) : null;
+      body.replaceChildren(
+        ...[
+          champion ? el("div", { class: "champion small" }, el("span", {}, `${postseason.season} 월드시리즈 우승`), teamBadge(champion, { name: true, link: true })) : null,
+          built.scroll,
+          el("p", { class: "meta note" }, "카드를 누르면 일정 탭으로 이동합니다. 숫자는 시리즈 승수이고, 초록 선은 이긴 팀이 올라간 길입니다."),
+        ].filter(Boolean)
+      );
+    } else if (key === "scatter") {
+      body.replaceChildren(scatterChart(teamsData.teams));
+    } else {
+      body.replaceChildren(divisionLeaders(teamsData), el("p", { class: "meta note" }, "각 지구 1위 팀입니다. 전체 순위는 순위 탭에서 볼 수 있습니다."));
+    }
+  }
+  show(tabs.some(([key]) => key === "tree") && (state.key === "postseason" || state.key === "champion") ? "tree" : "scatter");
+}
+
+// 다가오는 경기 / 결과 목록
+function upcomingTile(root, ctx) {
+  const { schedule, teams, pitcherIds } = ctx;
+  const pending = schedule.games.filter((game) => PENDING.has(game.status));
+  const results = schedule.games.filter((game) => game.status === "final").reverse();
+  const row = (game) => {
+    const final = game.status === "final";
+    const awayWon = final && game.away.score > game.home.score;
+    const homeWon = final && game.home.score > game.away.score;
+    const note = game.status !== "final" && (game.away.sp || game.home.sp) ? `선발 ${game.away.sp?.name || "미정"} vs ${game.home.sp?.name || "미정"}` : gameLabel(game);
+    return el(
+      "a",
+      { class: "mini-game", href: "schedule.html" },
+      el("span", { class: "when" }, final ? dayLabel(game) : [el("b", {}, dayLabel(game)), ` ${kstTime(game.t)}`]),
+      el(
+        "span",
+        { class: "mu" },
+        el("span", { class: awayWon ? "won" : final ? "lost" : null }, sideTeam(game.away, teams, "abbr", false), final ? el("b", {}, game.away.score) : null),
+        el("i", {}, final ? ":" : "@"),
+        el("span", { class: homeWon ? "won" : final ? "lost" : null }, final ? el("b", {}, game.home.score) : null, sideTeam(game.home, teams, "abbr", false))
+      ),
+      el("small", {}, note)
+    );
+  };
+  let show = pending.length ? "upcoming" : "results";
+  const buttons = [["upcoming", "예정"], ["results", "결과"]].map(([key, label]) => el("button", { type: "button", onclick: () => { show = key; draw(); } }, label));
+  const list = el("div", { class: "mini-games" });
+  root.replaceChildren(
+    el("div", { class: "tile-head" }, el("h3", {}, "다가오는 경기"), el("div", { class: "segmented", role: "group", "aria-label": "예정과 결과" }, buttons), el("a", { class: "more-link", href: "schedule.html" }, "전체 일정 ›")),
+    list
+  );
+  function draw() {
+    buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(["upcoming", "results"][i] === show)));
+    const games = (show === "upcoming" ? pending : results).slice(0, 5);
+    list.replaceChildren(...(games.length ? games.map(row) : [el("p", { class: "meta" }, "표시할 경기가 없습니다.")]));
+  }
+  draw();
+}
+
+function powerTile(root, teamsData) {
+  let limit = 5;
+  const toggle = el("button", { type: "button", class: "link-button", onclick: () => { limit = limit === 5 ? 10 : 5; draw(); } });
+  const body = el("div", {});
+  root.replaceChildren(el("div", { class: "tile-head" }, el("h3", {}, "파워랭킹"), toggle, el("a", { class: "more-link", href: "standings.html#power" }, "전체 보기 ›")), body);
+  function draw() {
+    toggle.textContent = limit === 5 ? "10위까지 펼치기 ▾" : "5위까지 접기 ▴";
+    body.replaceChildren(powerList(teamsData.teams, limit));
+  }
+  draw();
+}
+
+// 선수·팀 검색. 이름 일부만 쳐도 찾고, 악센트(é 등)는 무시한다.
+function setupSearch(input, box, ctx, hitters, pitchers) {
+  const { teams } = ctx;
+  const norm = (text) => String(text).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const people = new Map();
+  for (const row of [...hitters.rows, ...pitchers.rows]) if (!people.has(row.id)) people.set(row.id, { id: row.id, name: row.name, team_id: row.team_id, key: norm(row.name) });
+  const teamList = [...teams.values()].map((team) => ({ team, key: norm(`${team.name} ${team.short} ${team.abbr}`) }));
+  const rank = (key, q) => (key.startsWith(q) ? 0 : key.split(/[\s-]+/).some((word) => word.startsWith(q)) ? 1 : key.includes(q) ? 2 : 9);
+
+  function results(query) {
+    const q = norm(query.trim());
+    if (!q) return [];
+    const foundTeams = teamList.map((item) => [rank(item.key, q), item]).filter(([r]) => r < 9).sort((a, b) => a[0] - b[0]).slice(0, 3);
+    const foundPeople = [...people.values()].map((item) => [rank(item.key, q), item]).filter(([r]) => r < 9).sort((a, b) => a[0] - b[0] || a[1].name.localeCompare(b[1].name)).slice(0, 6);
+    return [
+      ...foundTeams.map(([, item]) => ({ href: `team.html?id=${item.team.id}`, node: teamBadge(item.team, { name: true }) })),
+      ...foundPeople.map(([, item]) => ({ href: `player.html?id=${item.id}`, node: [el("span", { class: "who" }, item.name), teamBadge(teams.get(item.team_id), { name: "abbr" })] })),
+    ];
+  }
+  function draw() {
+    const found = results(input.value);
+    box.hidden = !input.value.trim();
+    box.replaceChildren(...(found.length ? found.map((item) => el("a", { class: "search-item", href: item.href }, item.node)) : [el("span", { class: "search-none" }, "찾는 선수나 팀이 없습니다. (집계 기준을 넘은 선수만 검색됩니다)")]));
+  }
+  input.addEventListener("input", draw);
+  input.addEventListener("keydown", (event) => {
+    const items = [...box.querySelectorAll("a")];
+    if (event.key === "Enter" && items[0]) location.href = items[0].href;
+    else if (event.key === "ArrowDown" && items[0]) { event.preventDefault(); items[0].focus(); }
+    else if (event.key === "Escape") { input.value = ""; draw(); }
+  });
+  box.addEventListener("keydown", (event) => {
+    const items = [...box.querySelectorAll("a")];
+    const at = items.indexOf(document.activeElement);
+    if (event.key === "ArrowDown" && items[at + 1]) { event.preventDefault(); items[at + 1].focus(); }
+    else if (event.key === "ArrowUp") { event.preventDefault(); (items[at - 1] || input).focus(); }
+  });
+  document.addEventListener("click", (event) => { if (!event.target.closest(".search-box")) box.hidden = true; });
+  input.addEventListener("focus", draw);
+}
+
 async function homePage() {
-  const [teamsData, hitters, pitchers, arsenal] = await Promise.all([
+  const [teamsData, hitters, pitchers, arsenal, schedule, postseason] = await Promise.all([
     loadTeams(),
     loadJson("data/hitters.json"),
     loadJson("data/pitchers.json"),
     loadJson("data/arsenal.json"),
+    loadJson("data/schedule.json"),
+    loadJson("data/postseason.json"),
   ]);
   const teams = teamsData.byId;
-  document.querySelector("[data-updated]").textContent = `${teamsData.season} 정규시즌 · 마지막 갱신 ${formatKst(teamsData.updated_at) || teamsData.updated}`;
+  const state = seasonState(postseason);
+  const ctx = { teams, teamsData, schedule, postseason, pitcherIds: new Set(pitchers.rows.map((row) => row.id)) };
+  const champion = state.winner ? teams.get(state.winner) : null;
+  document.querySelector("[data-updated]").textContent = `${teamsData.season} 시즌 · ${state.label}${champion ? ` (우승 ${champion.short})` : ""} · 마지막 갱신 ${formatKst(teamsData.updated_at) || teamsData.updated}`;
+
+  setupSearch(document.querySelector("#home-search"), document.querySelector("#search-results"), ctx, hitters, pitchers);
+  document.querySelector("#scoreboard").replaceChildren(scoreboard(schedule, teams));
+  mainTile(document.querySelector("#main-tile"), ctx, state);
+  upcomingTile(document.querySelector("#upcoming"), ctx);
+  powerTile(document.querySelector("#power-top"), teamsData);
 
   const qualifiedHitters = hitters.rows.filter((row) => row.qualified);
   const qualifiedPitchers = pitchers.rows.filter((row) => row.qualified);
@@ -184,8 +447,6 @@ async function homePage() {
     leaderCard("기대 평균자책점", pitchers, "xera", qualifiedPitchers, teams, "pitchers.html?view=피안타 품질&sort=xera")
   );
 
-  document.querySelector("#power-top").replaceChildren(powerList(teamsData.teams, 10));
-
   const topPitches = sortedBy(arsenal.rows.filter((row) => row.pitches >= 200), "rv100").slice(0, 6);
   document.querySelector("#pitch-top").replaceChildren(
     el(
@@ -202,20 +463,6 @@ async function homePage() {
         )
       )
     )
-  );
-
-  document.querySelector("#division-leaders").replaceChildren(
-    ...teamsData.teams
-      .filter((team) => team.div_rank === 1)
-      .map((team) =>
-        el(
-          "a",
-          { class: "mini-team", href: `team.html?id=${team.id}`, style: { borderTopColor: team.color } },
-          el("span", { class: "muted" }, team.division),
-          teamBadge(team, { name: true }),
-          el("span", { class: "record" }, `${team.w}승 ${team.l}패 · 득실 ${signed(team.diff)}`)
-        )
-      )
   );
 }
 
@@ -927,7 +1174,7 @@ function seriesLinks(all, teams) {
   return links;
 }
 
-function treeCard(series, teams, selected, onSelect) {
+function treeCard(series, teams, compact, onSelect) {
   const need = Math.floor(series.length / 2) + 1;
   const started = series.teams.some((slot) => slot.wins);
   const next = series.games.find((game) => PENDING.has(game.status) && !game.ifn) || series.games.find((game) => PENDING.has(game.status));
@@ -935,23 +1182,30 @@ function treeCard(series, teams, selected, onSelect) {
     el(
       "div",
       { class: ["series-team", series.winner && (series.winner === slot.id ? "win" : "lose")].filter(Boolean).join(" ") },
-      sideTeam(slot, teams, "short", false),
+      sideTeam(slot, teams, compact ? "abbr" : "short", false),
       el("span", { class: "wins" }, slot.wins)
     );
   const card = el(
     "button",
-    { type: "button", class: "series", "aria-pressed": String(selected), title: "누르면 아래에 경기별 결과가 나옵니다", onclick: () => onSelect(series) },
-    el(
-      "span",
-      { class: "series-head" },
-      el("span", {}, `${series.length}전 ${need}선승`),
-      series.winner ? el("span", { class: "chip ok" }, "종료") : started ? el("span", { class: "chip warn" }, "진행 중") : el("span", { class: "chip" }, "예정")
-    ),
+    {
+      type: "button",
+      class: `series${compact ? " compact" : ""}`,
+      "aria-pressed": "false",
+      title: `${roundName(series.round, series.league)} · ${seriesStatus(series, teams)}`,
+      onclick: () => onSelect(series),
+    },
+    compact
+      ? null
+      : el(
+          "span",
+          { class: "series-head" },
+          el("span", {}, `${series.length}전 ${need}선승`),
+          series.winner ? el("span", { class: "chip ok" }, "종료") : started ? el("span", { class: "chip warn" }, "진행 중") : el("span", { class: "chip" }, "예정")
+        ),
     series.teams.map(row),
-    el("span", { class: "series-status" }, seriesStatus(series, teams)),
-    next && !series.winner ? el("span", { class: "meta" }, `다음 ${kstDateKey(next.t).slice(5).replace("-", "/")} ${kstTime(next.t)}`) : null
+    compact ? null : el("span", { class: "series-status" }, seriesStatus(series, teams)),
+    !compact && next && !series.winner ? el("span", { class: "meta" }, `다음 ${kstDateKey(next.t).slice(5).replace("-", "/")} ${kstTime(next.t)}`) : null
   );
-  card.dataset.series = seriesId(series);
   return card;
 }
 
@@ -968,19 +1222,10 @@ function seriesDetail(series, ctx) {
   );
 }
 
-function postseasonView(view, ctx) {
-  const { postseason, teams } = ctx;
-  const all = postseason.series;
-  if (!all.length) {
-    view.append(el("div", { class: "card empty" }, "아직 포스트시즌 일정이 나오지 않았습니다. 정규시즌이 끝나면 대진표가 채워집니다."));
-    return;
-  }
+// 트리를 만든다. compact는 홈의 작은 칸용(팀 약어만 표시).
+function buildTree(all, ctx, { compact = false, onSelect }) {
+  const { teams } = ctx;
   const finals = all.find((series) => series.round === "W");
-  if (finals?.winner) {
-    const champion = teams.get(finals.winner);
-    view.append(el("div", { class: "champion" }, el("span", {}, `${postseason.season} 월드시리즈 우승`), champion ? teamBadge(champion, { name: true, size: "lg", link: true }) : null));
-  }
-
   const links = seriesLinks(all, teams);
   // 이어진 다음 시리즈의 순서에 맞춰 줄을 세우면 선이 덜 꼬인다.
   const order = new Map();
@@ -998,30 +1243,22 @@ function postseasonView(view, ctx) {
   }
   const inRound = (league, round) => all.filter((series) => series.league === league && series.round === round).sort((a, b) => order.get(a) - order.get(b));
 
-  let selected = null;
-  const detail = el("div", { class: "series-detail-wrap" });
   const buttons = new Map();
-  const select = (series) => {
-    selected = series;
-    detail.replaceChildren(seriesDetail(series, ctx));
-    for (const [item, button] of buttons) button.setAttribute("aria-pressed", String(item === series));
-  };
   const card = (series) => {
-    const button = treeCard(series, teams, false, select);
+    const button = treeCard(series, teams, compact, onSelect);
     buttons.set(series, button);
     return button;
   };
 
-  const tree = el("div", { class: "tree" });
-  const heads = [["F", "와일드카드"], ["D", "디비전 시리즈"], ["L", "챔피언십 시리즈"], ["W", "월드시리즈"]];
-  heads.forEach(([, label], i) => tree.append(el("div", { class: "tree-head", style: { gridColumn: i + 1, gridRow: 1 } }, label)));
+  const tree = el("div", { class: `tree${compact ? " compact" : ""}` });
+  const heads = compact ? ["와일드카드", "디비전", "챔피언십", "월드시리즈"] : ["와일드카드", "디비전 시리즈", "챔피언십 시리즈", "월드시리즈"];
+  heads.forEach((label, i) => tree.append(el("div", { class: "tree-head", style: { gridColumn: i + 1, gridRow: 1 } }, label)));
   let row = 2;
   for (const league of ["AL", "NL"]) {
     if (!all.some((series) => series.league === league)) continue;
     tree.append(el("div", { class: "band-label", style: { gridColumn: "1 / 4", gridRow: row } }, league === "AL" ? "아메리칸리그 (AL)" : "내셔널리그 (NL)"));
     ["F", "D", "L"].forEach((round, i) => {
-      const list = inRound(league, round);
-      tree.append(el("div", { class: "tree-col", style: { gridColumn: i + 1, gridRow: row + 1 } }, list.map(card)));
+      tree.append(el("div", { class: "tree-col", style: { gridColumn: i + 1, gridRow: row + 1 } }, inRound(league, round).map(card)));
     });
     row += 2;
   }
@@ -1037,28 +1274,49 @@ function postseasonView(view, ctx) {
   lines.setAttribute("aria-hidden", "true");
   tree.prepend(lines);
 
-  function drawLines() {
+  function draw() {
     const box = tree.getBoundingClientRect();
     lines.setAttribute("width", tree.scrollWidth);
     lines.setAttribute("height", box.height);
-    const paths = links.map(({ from, to, won }) => {
-      const a = buttons.get(from)?.getBoundingClientRect();
-      const b = buttons.get(to)?.getBoundingClientRect();
-      if (!a || !b) return "";
-      const x1 = a.right - box.left;
-      const y1 = a.top - box.top + a.height / 2;
-      const x2 = b.left - box.left;
-      const y2 = b.top - box.top + b.height / 2;
-      const mid = x1 + (x2 - x1) / 2;
-      return `<path class="${won ? "won" : ""}" d="M${x1} ${y1} H${mid} V${y2} H${x2}"/>`;
-    });
-    lines.innerHTML = paths.join("");
+    lines.innerHTML = links
+      .map(({ from, to, won }) => {
+        const a = buttons.get(from)?.getBoundingClientRect();
+        const b = buttons.get(to)?.getBoundingClientRect();
+        if (!a || !b) return "";
+        const x1 = a.right - box.left;
+        const y1 = a.top - box.top + a.height / 2;
+        const x2 = b.left - box.left;
+        const y2 = b.top - box.top + b.height / 2;
+        const mid = x1 + (x2 - x1) / 2;
+        return `<path class="${won ? "won" : ""}" d="M${x1} ${y1} H${mid} V${y2} H${x2}"/>`;
+      })
+      .join("");
   }
+  new ResizeObserver(draw).observe(tree);
+  return { scroll: el("div", { class: "tree-scroll" }, tree), buttons, finals };
+}
 
-  view.append(el("div", { class: "tree-scroll" }, tree), detail);
+function postseasonView(view, ctx) {
+  const { postseason, teams } = ctx;
+  const all = postseason.series;
+  if (!all.length) {
+    view.append(el("div", { class: "card empty" }, "아직 포스트시즌 일정이 나오지 않았습니다. 정규시즌이 끝나면 대진표가 채워집니다."));
+    return;
+  }
+  const detail = el("div", { class: "series-detail-wrap" });
+  let built;
+  const select = (series) => {
+    detail.replaceChildren(seriesDetail(series, ctx));
+    for (const [item, button] of built.buttons) button.setAttribute("aria-pressed", String(item === series));
+  };
+  built = buildTree(all, ctx, { onSelect: select });
+  const finals = built.finals;
+  if (finals?.winner) {
+    const champion = teams.get(finals.winner);
+    view.append(el("div", { class: "champion" }, el("span", {}, `${postseason.season} 월드시리즈 우승`), champion ? teamBadge(champion, { name: true, size: "lg", link: true }) : null));
+  }
+  view.append(built.scroll, detail);
   select(all.find((series) => !series.winner && series.teams.some((slot) => slot.wins)) || all.find((series) => !series.winner) || finals || all[0]);
-  drawLines();
-  new ResizeObserver(drawLines).observe(tree);
   view.append(el("p", { class: "meta note" }, "시리즈 카드를 누르면 아래에 경기별 결과가 나옵니다. 앞에 적힌 팀이 1차전 홈팀이고, 초록 선은 이긴 팀이 올라간 길입니다. 전적은 경기 결과를 직접 세어 계산했으며 하루 한 번 갱신됩니다. 표가 화면보다 넓으면 좌우로 밀어서 보세요."));
 }
 
