@@ -382,7 +382,7 @@ function upcomingTile(root, ctx) {
     const note = game.status !== "final" && (game.away.sp || game.home.sp) ? `선발 ${game.away.sp?.name || "미정"} vs ${game.home.sp?.name || "미정"}` : gameLabel(game);
     return el(
       "a",
-      { class: "mini-game", href: "schedule.html" },
+      { class: `mini-game${isToday(game) ? " today" : ""}`, href: "schedule.html" },
       el("span", { class: "when" }, final ? dayLabel(game) : [el("b", {}, dayLabel(game)), ` ${kstTime(game.t)}`]),
       el(
         "span",
@@ -1055,14 +1055,14 @@ function playerLink(person, pitcherIds) {
   return pitcherIds.has(person.id) ? el("a", { href: `player.html?id=${person.id}` }, person.name) : person.name;
 }
 
+// 한국 날짜 기준 오늘 경기인지
+const isToday = (game) => kstDateKey(game.t) === kstDateKey(new Date().toISOString());
+
 function gameWhen(game) {
-  const stale = PENDING.has(game.status) && new Date(game.t).getTime() < Date.now();
   if (game.status === "final") return el("span", { class: "chip" }, "종료");
   if (game.status === "postponed") return el("span", { class: "chip warn" }, `연기${game.reason ? ` · ${game.reason}` : ""}`);
   if (game.status === "cancelled") return el("span", { class: "chip warn" }, `취소${game.reason ? ` · ${game.reason}` : ""}`);
   if (game.status === "suspended") return el("span", { class: "chip warn" }, "서스펜디드");
-  if (game.status === "live") return [el("b", {}, kstTime(game.t)), el("span", { class: "chip warn", title: "하루 한 번 갱신하는 시점의 점수입니다" }, "진행 중 · 갱신 시점 점수")];
-  if (stale) return [el("b", {}, kstTime(game.t)), el("span", { class: "chip warn" }, "결과 반영 대기")];
   return el("b", {}, kstTime(game.t));
 }
 
@@ -1168,7 +1168,10 @@ function gameCard(game, ctx, open = false) {
   const notes = gameNotes(game, pitcherIds);
   return el(
     "div",
-    { class: `game ${game.status}` },
+    {
+      class: `game ${game.status}${isToday(game) ? " today" : ""}`,
+      title: PENDING.has(game.status) && game.away.score !== undefined ? "하루 한 번 갱신하는 시점의 점수입니다" : null,
+    },
     el("div", { class: "game-when" }, gameWhen(game)),
     el(
       "div",

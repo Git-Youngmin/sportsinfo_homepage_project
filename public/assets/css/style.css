@@ -860,3 +860,8 @@ table.glance tr.wc-in td { background: var(--accent-soft); }
 .mu-key-team ul { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 3px; font-size: 0.82rem; color: var(--muted); }
 .mu-key-team li a { font-weight: 700; }
 @media (max-width: 640px) { .mu-key-grid { grid-template-columns: 1fr; } .mu-row { grid-template-columns: minmax(0, 1fr) 7em minmax(0, 1fr); } }
+
+/* 오늘 경기 강조 */
+.game.today { background: var(--accent-soft); box-shadow: inset 5px 0 0 var(--gold); }
+.mini-game.today { background: var(--accent-soft); box-shadow: inset 4px 0 0 var(--gold); padding-left: 10px; border-radius: 6px; }
+.mini-game.today + .mini-game { border-top-color: transparent; }
