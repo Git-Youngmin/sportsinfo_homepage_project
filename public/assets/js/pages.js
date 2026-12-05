@@ -1,6 +1,6 @@
 // 페이지별 화면. <body data-page="...">에 맞는 함수를 실행한다.
 
-import { loadJson, loadTeams, el, formatValue, formatKst, colTip, stampPage, teamBadge, teamLogo, avatar, makePercentile, scaleColor, isNum, PITCH_COLORS, showError, OFFICIAL_IMAGES, store, kstDateKey, kstDateLabel, kstTime } from "./common.js";
+import { loadJson, loadTeams, el, formatValue, formatKst, colTip, stampPage, teamBadge, teamLogo, avatar, makePercentile, scaleColor, isNum, PITCH_COLORS, showError, OFFICIAL_IMAGES, store, mountTabBar, kstDateKey, kstDateLabel, kstTime } from "./common.js";
 import { createTable } from "./table.js";
 
 const params = new URLSearchParams(location.search);
@@ -1560,6 +1560,7 @@ const PAGES = {
 };
 
 stampPage();
+mountTabBar();
 // 좁은 화면에서 메뉴가 넘치면 지금 보고 있는 메뉴가 보이게 한다.
 const current = document.querySelector('nav.main [aria-current="page"]');
 if (current) current.parentElement.scrollLeft = Math.max(0, current.offsetLeft - current.parentElement.offsetLeft - 40);

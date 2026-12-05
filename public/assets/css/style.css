@@ -983,3 +983,36 @@ details.fold[open] > summary { margin-bottom: 8px; }
   .series.compact .series-team .wins { font-size: 0.9rem; }
   .tree.compact .band-label { font-size: 0.78rem; }
 }
+
+/* ---------- 모바일 하단 탭바 (≤640px에서만) */
+.tabbar, .more-menu { display: none; }
+@media (max-width: 640px) {
+  nav.main { display: none; }
+  header.site .wrap { min-height: 48px; }
+  body { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+  .tabbar {
+    display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+    background: var(--surface); border-top: 1px solid var(--line); box-shadow: 0 -2px 10px rgba(74, 48, 22, 0.12);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .tabbar a, .tabbar button {
+    position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px;
+    background: none; border: 0; padding: 4px 0; font: inherit; font-size: 0.72rem; color: var(--muted); cursor: pointer;
+  }
+  .tabbar a:hover { text-decoration: none; }
+  .tabbar .ico svg { display: block; width: 24px; height: 24px; }
+  .tabbar a[aria-current="page"], .tabbar button.current, .tabbar button[aria-expanded="true"] { color: var(--accent); font-weight: 700; }
+  .tabbar a[aria-current="page"]::before, .tabbar button.current::before {
+    content: ""; position: absolute; top: 0; left: 28%; right: 28%; height: 3px; border-radius: 0 0 3px 3px; background: var(--accent);
+  }
+  .more-menu {
+    position: fixed; left: 12px; right: 12px; bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 41;
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; padding: 8px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
+  }
+  .more-menu[hidden] { display: none; }
+  .more-menu a { display: flex; align-items: center; justify-content: center; min-height: 52px; border-radius: 10px; background: var(--surface-2); color: var(--text); font-weight: 600; }
+  .more-menu a:hover { text-decoration: none; }
+  .more-menu a[aria-current="page"] { background: var(--accent-soft); color: var(--accent); }
+  .search-results { max-height: 50vh; }
+}

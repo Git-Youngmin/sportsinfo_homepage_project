@@ -284,3 +284,57 @@ export function colTip(col) {
 export function showError(root, error) {
   root.replaceChildren(el("div", { class: "notice" }, error.message || String(error)));
 }
+
+// ---------------------------------------------------------------- 모바일 하단 탭바
+// 좁은 화면(≤640px)에서만 CSS로 보인다. 메뉴는 여기 한 곳에서 관리한다(위쪽 메뉴는 각 HTML에 있음).
+const ICONS = {
+  home: '<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  standings: '<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>',
+  schedule: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  teams: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+  more: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
+};
+const TAB_ITEMS = [["index.html", "홈", "home"], ["standings.html", "순위", "standings"], ["schedule.html", "일정", "schedule"], ["teams.html", "팀", "teams"]];
+const MORE_ITEMS = [["hitters.html", "타자"], ["pitchers.html", "투수"], ["pitches.html", "구종"], ["about.html", "소개"]];
+
+function icon(name) {
+  const span = el("span", { class: "ico", "aria-hidden": "true" });
+  span.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`;
+  return span;
+}
+
+export function mountTabBar() {
+  if (document.querySelector(".tabbar")) return;
+  const file = location.pathname.split("/").pop() || "index.html";
+  const here = file === "team.html" ? "teams.html" : file;
+  const inMore = MORE_ITEMS.some(([href]) => href === here) || file === "player.html";
+
+  const menu = el(
+    "div",
+    { class: "more-menu", id: "more-menu", hidden: true },
+    MORE_ITEMS.map(([href, label]) => el("a", { href, "aria-current": href === here ? "page" : null }, label))
+  );
+  const more = el("button", { type: "button", class: inMore ? "current" : null, "aria-expanded": "false", "aria-controls": "more-menu" }, icon("more"), el("span", {}, "더보기"));
+  const setOpen = (open) => {
+    menu.hidden = !open;
+    more.setAttribute("aria-expanded", String(open));
+  };
+  more.addEventListener("click", () => setOpen(menu.hidden));
+  document.addEventListener("click", (event) => {
+    if (!menu.hidden && !event.target.closest(".tabbar, .more-menu")) setOpen(false);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !menu.hidden) {
+      setOpen(false);
+      more.focus();
+    }
+  });
+
+  const bar = el(
+    "nav",
+    { class: "tabbar", "aria-label": "하단 메뉴" },
+    TAB_ITEMS.map(([href, label, name]) => el("a", { href, "aria-current": href === here ? "page" : null }, icon(name), el("span", {}, label))),
+    more
+  );
+  document.body.append(menu, bar);
+}
