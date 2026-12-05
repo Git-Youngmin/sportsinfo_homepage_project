@@ -18,7 +18,7 @@
 - `public/assets/css/style.css` : 디자인. 맨 위 색 토큰이 야구장 색(내야 흙빛 바탕과 고운 입자감, 상아색 카드, 잔디 초록, 전광판 남색)이며 밝은 화면은 낮 경기, 어두운 화면은 야간 경기 느낌이다. 새 색은 토큰으로만 추가하고 본문 글자 대비 4.5:1 이상을 지킨다
 - `public/assets/js/common.js` : 데이터 불러오기, 값 표시, 팀 배지, 백분위 색 등 공통 도구
 - `public/assets/js/table.js` : 정렬·검색·필터·보기(열 묶음)·열 선택이 되는 표 (`createTable`)
-- `public/assets/js/pages.js` : 페이지별 화면. 홈은 `seasonState()`가 데이터(포스트시즌 경기 유무·결과)를 보고 시기(정규시즌/포스트시즌/월드시리즈 종료/비시즌)를 정해, 큰 칸의 기본 탭을 자동으로 바꾼다(포스트시즌 중 = 트리, 그 밖 = 지구 순위. 와일드카드·득실 산점도 탭도 있다). 사람이 손댈 필요 없다
+- `public/assets/js/pages.js` : 페이지별 화면. 홈은 `seasonState()`가 데이터(포스트시즌 경기 유무·결과)를 보고 시기(정규시즌/포스트시즌/월드시리즈 종료/비시즌)를 정해, 큰 칸의 기본 탭을 자동으로 바꾼다(포스트시즌 중 = 트리, 그 밖 = 지구 순위. 와일드카드·득실 산점도 탭도 있다). 사람이 손댈 필요 없다. 홈 리더보드는 타자/투수 탭과 지표 버튼 한 칸(`leaderTabs`)이고, 구종 목록은 접이식이다. 좁은 화면(≤640px)에서는 순서(전광판→다가오는 경기→큰 칸→파워랭킹→리더보드)와 표·카드 밀도가 따로 조정된다(`style.css` 맨 아래 모바일 구간)
 - `public/data/` : `teams.json`(팀·순위), `team-stats.json`, `hitters.json`, `pitchers.json`, `arsenal.json`(구종), `schedule.json`(지난 7일~다음 14일 경기), `postseason.json`(포스트시즌 시리즈별 전적·경기, 팀 전체 포스트시즌 타격·투구 합계 `team_stats`), `meta.json`
   - 일정은 표가 아니라 `schedule.json`(games)과 `postseason.json`(series)을 `pages.js`의 `schedulePage`가 그린다. 시각은 한국 시간(KST)으로 바꿔 표시한다. 점수는 하루 1회 갱신 기준이라 오늘 경기는 다음 갱신 때 반영된다고 화면에 밝힌다. 예정 경기 카드 아래에는 접이식 "매치업 비교·키 플레이어"(팀 타율·OPS·평균자책점, 선발투수, 정규시즌 기록 기준 키 플레이어)가 붙는다
   - 표 JSON은 `columns`, `rows`, `filters`, `presets`, `defaultSort`, `note`로 구성된다

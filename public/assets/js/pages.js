@@ -60,12 +60,12 @@ function sortedBy(rows, key, lowerIsBetter) {
   return rows.filter((row) => isNum(row[key])).sort((a, b) => (lowerIsBetter ? a[key] - b[key] : b[key] - a[key]));
 }
 
-function leaderCard(title, data, key, rows, teams, href, count = 5) {
+function leaderCard(title, data, key, rows, teams, href, count = 5, plain = false) {
   const col = columnOf(data, key);
   const list = sortedBy(rows, key, col.heat === "low").slice(0, count);
   return el(
     "article",
-    { class: "card leader" },
+    { class: plain ? "leader plain" : "card leader" },
     el("header", { class: "card-head" }, el("h3", {}, title, col.en ? el("small", { class: "en" }, ` ${col.en}`) : null), href ? el("a", { class: "more-link", href }, "전체 보기") : null),
     el(
       "ol",
@@ -83,6 +83,23 @@ function leaderCard(title, data, key, rows, teams, href, count = 5) {
       })
     )
   );
+}
+
+// 지표별 카드를 한 칸에 모은다: 위쪽 버튼으로 종류(타자/투수)와 지표를 고르면 상위 목록이 바뀐다.
+function leaderTabs(root, groups, teams, count = 5) {
+  let g = 0;
+  let m = 0;
+  const groupBar = el("div", { class: "segmented", role: "group", "aria-label": "기록 종류" }, groups.map((group, i) => el("button", { type: "button", onclick: () => { g = i; m = 0; draw(); } }, group.label)));
+  const chips = el("div", { class: "metric-chips", role: "group", "aria-label": "지표 선택" });
+  const body = el("div", {});
+  root.replaceChildren(el("div", { class: "tab-bar" }, groupBar), chips, body);
+  function draw() {
+    [...groupBar.children].forEach((button, i) => button.setAttribute("aria-pressed", String(i === g)));
+    chips.replaceChildren(...groups[g].metrics.map((metric, i) => el("button", { type: "button", class: "mchip", "aria-pressed": String(i === m), onclick: () => { m = i; draw(); } }, metric.title)));
+    const metric = groups[g].metrics[m];
+    body.replaceChildren(leaderCard(metric.title, metric.data, metric.key, metric.rows, teams, metric.href, count, true));
+  }
+  draw();
 }
 
 function powerList(teamsList, limit = 30) {
@@ -296,7 +313,21 @@ function standingsGlance(teamsData) {
       )
     );
   };
-  return el("div", { class: "glance-grid" }, league("AL"), league("NL"));
+  return withLeagueToggle(el("div", { class: "glance-grid" }, league("AL"), league("NL")));
+}
+
+// 좁은 화면에서는 두 리그를 한꺼번에 보여 주면 너무 길어서, 리그를 골라 한쪽만 본다(넓은 화면에서는 둘 다 보임).
+function withLeagueToggle(grid) {
+  const saved = store.get("statslab:glance-league", "AL");
+  grid.dataset.league = saved === "NL" ? "NL" : "AL";
+  const buttons = ["AL", "NL"].map((lg) => el("button", { type: "button", onclick: () => set(lg) }, LEAGUE_NAME[lg]));
+  const set = (lg) => {
+    grid.dataset.league = lg;
+    store.set("statslab:glance-league", lg);
+    buttons.forEach((button, i) => button.setAttribute("aria-pressed", String(["AL", "NL"][i] === lg)));
+  };
+  set(grid.dataset.league);
+  return el("div", {}, el("div", { class: "segmented league-toggle", role: "group", "aria-label": "리그 선택" }, buttons), grid);
 }
 
 // 와일드카드 경쟁: 지구 1위가 아닌 팀 중 승률 상위 3팀이 진출권이다.
@@ -329,7 +360,7 @@ function wildcardRace(teamsData) {
       );
     return el("div", { class: "glance-league" }, el("h4", {}, LEAGUE_NAME[lg]), block("와일드카드 진출권 (3팀)", contenders.slice(0, 3), true), block("추격 중", contenders.slice(3, 7), false));
   };
-  return el("div", { class: "glance-grid" }, league("AL"), league("NL"));
+  return withLeagueToggle(el("div", { class: "glance-grid" }, league("AL"), league("NL")));
 }
 
 // 큰 칸: 시기에 따라 기본으로 보이는 탭이 다르다(포스트시즌 중에는 트리, 그 밖에는 지구 순위).
@@ -486,21 +517,33 @@ async function homePage() {
   const qualifiedHitters = hitters.rows.filter((row) => row.qualified);
   const qualifiedPitchers = pitchers.rows.filter((row) => row.qualified);
 
-  document.querySelector("#hitter-leaders").replaceChildren(
-    leaderCard("OPS", hitters, "ops", qualifiedHitters, teams, "hitters.html?sort=ops"),
-    leaderCard("홈런", hitters, "hr", qualifiedHitters, teams, "hitters.html?sort=hr"),
-    leaderCard("타율", hitters, "avg", qualifiedHitters, teams, "hitters.html?sort=avg"),
-    leaderCard("도루", hitters, "sb", qualifiedHitters, teams, "hitters.html?sort=sb"),
-    leaderCard("기대 가중출루율", hitters, "xwoba", qualifiedHitters, teams, "hitters.html?view=스탯캐스트&sort=xwoba"),
-    leaderCard("배럴 타구 비율", hitters, "barrel", qualifiedHitters, teams, "hitters.html?view=스탯캐스트&sort=barrel")
-  );
-  document.querySelector("#pitcher-leaders").replaceChildren(
-    leaderCard("평균자책점", pitchers, "era", qualifiedPitchers, teams, "pitchers.html?sort=era"),
-    leaderCard("탈삼진", pitchers, "so", qualifiedPitchers, teams, "pitchers.html?sort=so"),
-    leaderCard("이닝당 출루허용", pitchers, "whip", qualifiedPitchers, teams, "pitchers.html?sort=whip"),
-    leaderCard("삼진율-볼넷율", pitchers, "k_bb", qualifiedPitchers, teams, "pitchers.html?view=구위&sort=k_bb"),
-    leaderCard("직구 구속", pitchers, "fb_velo", qualifiedPitchers, teams, "pitchers.html?view=구위&sort=fb_velo"),
-    leaderCard("기대 평균자책점", pitchers, "xera", qualifiedPitchers, teams, "pitchers.html?view=피안타 품질&sort=xera")
+  leaderTabs(
+    document.querySelector("#leaders"),
+    [
+      {
+        label: "타자",
+        metrics: [
+          { title: "OPS", data: hitters, key: "ops", rows: qualifiedHitters, href: "hitters.html?sort=ops" },
+          { title: "홈런", data: hitters, key: "hr", rows: qualifiedHitters, href: "hitters.html?sort=hr" },
+          { title: "타율", data: hitters, key: "avg", rows: qualifiedHitters, href: "hitters.html?sort=avg" },
+          { title: "도루", data: hitters, key: "sb", rows: qualifiedHitters, href: "hitters.html?sort=sb" },
+          { title: "기대 가중출루율", data: hitters, key: "xwoba", rows: qualifiedHitters, href: "hitters.html?view=스탯캐스트&sort=xwoba" },
+          { title: "배럴 타구 비율", data: hitters, key: "barrel", rows: qualifiedHitters, href: "hitters.html?view=스탯캐스트&sort=barrel" },
+        ],
+      },
+      {
+        label: "투수",
+        metrics: [
+          { title: "평균자책점", data: pitchers, key: "era", rows: qualifiedPitchers, href: "pitchers.html?sort=era" },
+          { title: "탈삼진", data: pitchers, key: "so", rows: qualifiedPitchers, href: "pitchers.html?sort=so" },
+          { title: "이닝당 출루허용", data: pitchers, key: "whip", rows: qualifiedPitchers, href: "pitchers.html?sort=whip" },
+          { title: "삼진율-볼넷율", data: pitchers, key: "k_bb", rows: qualifiedPitchers, href: "pitchers.html?view=구위&sort=k_bb" },
+          { title: "직구 구속", data: pitchers, key: "fb_velo", rows: qualifiedPitchers, href: "pitchers.html?view=구위&sort=fb_velo" },
+          { title: "기대 평균자책점", data: pitchers, key: "xera", rows: qualifiedPitchers, href: "pitchers.html?view=피안타 품질&sort=xera" },
+        ],
+      },
+    ],
+    teams
   );
 
   const topPitches = sortedBy(arsenal.rows.filter((row) => row.pitches >= 200), "rv100").slice(0, 6);
@@ -747,11 +790,14 @@ async function teamPage() {
   const teamHitters = hitters.rows.filter((row) => row.team_id === id);
   const teamPitchers = pitchers.rows.filter((row) => row.team_id === id);
   const teams = teamsData.byId;
-  document.querySelector("#team-leaders").replaceChildren(
-    leaderCard("홈런", hitters, "hr", teamHitters, teams, null, 3),
-    leaderCard("OPS", hitters, "ops", teamHitters, teams, null, 3),
-    leaderCard("탈삼진", pitchers, "so", teamPitchers, teams, null, 3),
-    leaderCard("평균자책점", pitchers, "era", teamPitchers, teams, null, 3)
+  leaderTabs(
+    document.querySelector("#team-leaders"),
+    [
+      { label: "타자", metrics: [{ title: "홈런", data: hitters, key: "hr", rows: teamHitters }, { title: "OPS", data: hitters, key: "ops", rows: teamHitters }] },
+      { label: "투수", metrics: [{ title: "탈삼진", data: pitchers, key: "so", rows: teamPitchers }, { title: "평균자책점", data: pitchers, key: "era", rows: teamPitchers }] },
+    ],
+    teams,
+    3
   );
 
   const common = { fixed: { team_id: id }, hideColumns: ["team_id", "league"], persist: false };
@@ -1454,7 +1500,7 @@ function postseasonView(view, ctx) {
     detail.replaceChildren(seriesDetail(series, ctx));
     for (const [item, button] of built.buttons) button.setAttribute("aria-pressed", String(item === series));
   };
-  built = buildTree(all, ctx, { onSelect: select });
+  built = buildTree(all, ctx, { onSelect: select, compact: window.matchMedia("(max-width: 640px)").matches });
   const finals = built.finals;
   if (finals?.winner) {
     const champion = teams.get(finals.winner);
@@ -1462,7 +1508,7 @@ function postseasonView(view, ctx) {
   }
   view.append(built.scroll, detail);
   select(all.find((series) => !series.winner && series.teams.some((slot) => slot.wins)) || all.find((series) => !series.winner) || finals || all[0]);
-  view.append(el("p", { class: "meta note" }, "시리즈 카드를 누르면 아래에 경기별 결과가 나옵니다. 앞에 적힌 팀이 1차전 홈팀이고, 초록 선은 이긴 팀이 올라간 길입니다. 전적은 경기 결과를 직접 세어 계산했으며 하루 한 번 갱신됩니다. 표가 화면보다 넓으면 좌우로 밀어서 보세요."));
+  view.append(el("p", { class: "meta note" }, "시리즈 카드를 누르면 아래에 경기별 결과가 나옵니다. 앞에 적힌 팀이 1차전 홈팀이고, 초록 선은 이긴 팀이 올라간 길입니다. 전적은 경기 결과를 직접 세어 계산했으며 하루 한 번 갱신됩니다."));
 }
 
 async function schedulePage() {
@@ -1516,5 +1562,5 @@ const PAGES = {
 stampPage();
 // 좁은 화면에서 메뉴가 넘치면 지금 보고 있는 메뉴가 보이게 한다.
 const current = document.querySelector('nav.main [aria-current="page"]');
-if (current) current.parentElement.scrollLeft = Math.max(0, current.offsetLeft - 40);
+if (current) current.parentElement.scrollLeft = Math.max(0, current.offsetLeft - current.parentElement.offsetLeft - 40);
 (PAGES[document.body.dataset.page] || tablePage)().catch((error) => showError(document.querySelector("main"), error));

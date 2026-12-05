@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>StatsLab</title>
+  <meta name="theme-color" content="#1c6644">
   <meta name="description" content="MLB 팀 순위, 타자·투수 기록, 구종 순위를 한국어로 원하는 대로 골라 보는 데이터 사이트">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/css/style.css">
@@ -30,7 +31,7 @@
       <h1>Stats<span>Lab</span></h1>
       <p class="meta" data-updated></p>
       <div class="search-box">
-        <input id="home-search" type="search" placeholder="선수·팀 검색 (예: Judge, 다저스)" aria-label="선수·팀 검색" autocomplete="off">
+        <input id="home-search" type="search" inputmode="search" enterkeyhint="search" spellcheck="false" autocapitalize="off" name="q" placeholder="선수·팀 검색 (예: Judge, 다저스)" aria-label="선수·팀 검색" autocomplete="off">
         <div class="search-results" id="search-results" hidden></div>
       </div>
     </div>
@@ -45,15 +46,14 @@
       </div>
     </div>
 
-    <div class="section-head"><h2>타자 리더</h2><span class="meta">규정 타석 충족 타자 기준</span></div>
-    <div class="grid leaders" id="hitter-leaders"></div>
+    <div class="section-head"><h2>리더보드</h2><span class="meta">규정 타석·이닝 충족 선수 기준</span></div>
+    <div class="card" id="leaders"></div>
 
-    <div class="section-head"><h2>투수 리더</h2><span class="meta">규정 이닝 충족 투수 기준</span></div>
-    <div class="grid leaders" id="pitcher-leaders"></div>
-
-    <div class="section-head"><h2>올 시즌 최고의 구종</h2><a class="more-link" href="pitches.html">전체 보기</a></div>
-    <div class="card" id="pitch-top"></div>
-    <p class="meta note">100구당 구종가치 기준, 200구 이상 던진 구종</p>
+    <details class="fold">
+      <summary>올 시즌 최고의 구종 <small>100구당 구종가치 기준 · 200구 이상 던진 구종</small></summary>
+      <div class="card" id="pitch-top"></div>
+      <p class="meta note"><a class="more-link" href="pitches.html">구종 기록 전체 보기</a></p>
+    </details>
   </main>
 
   <footer class="site">
